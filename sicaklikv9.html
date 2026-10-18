@@ -366,6 +366,9 @@ function sanitizeTags(raw){
       if(tag.measurements && !Array.isArray(tag.measurements)) tag.measurements=Object.values(tag.measurements);
       if(!Array.isArray(tag.measurements)) tag.measurements=[];
       tag.measurements = tag.measurements.filter(function(m){ return m && typeof m==='object'; });
+      // Olcumden bagimsiz motor degisim kayitlari (Firebase diziyi nesneye cevirebilir)
+      if(tag.motorDegisim && !Array.isArray(tag.motorDegisim)) tag.motorDegisim=Object.values(tag.motorDegisim);
+      if(Array.isArray(tag.motorDegisim)) tag.motorDegisim=tag.motorDegisim.filter(function(e){ return e && typeof e==='object' && typeof e.ts==='number'; });
       return tag;
     });
 }
@@ -831,7 +834,21 @@ function initChart(tagName){
     var ambients=tag.measurements.map(function(m){ return (m.ambient!==null&&m.ambient!==undefined)?m.ambient:null; });
     datasets.push({label:'Ortam',data:ambients,borderColor:'#ff9800',backgroundColor:'rgba(255,152,0,.06)',tension:.3,pointRadius:3,pointHoverRadius:5,fill:false,borderWidth:1.5,borderDash:[3,2]});
   }
-  _chart=new Chart(canvas,{type:'line',data:{labels:labels,datasets:datasets},options:{responsive:true,maintainAspectRatio:false,animation:{duration:350},plugins:{legend:{display:hasAmbData,labels:{color:'#7a96b8',boxWidth:12,font:{size:10}}},tooltip:{callbacks:{label:function(c){ return c.parsed.y+'\u00b0C'; }}}},scales:{x:{ticks:{color:'#4a6080',font:{size:8},maxRotation:45,maxTicksLimit:8},grid:{color:'#1a2540'}},y:{ticks:{color:'#4a6080',font:{size:9},callback:function(v){ return v+'\u00b0'; }},grid:{color:'#1a2540'}}}}});
+  // Motor degisimlerini grafikte yesil kesikli dikey cizgi olarak goster
+  var degisimJ=motorDegisimleri(tag).map(function(e){ return degisimSonrakiOlcum(tag,e.ts); });
+  var degisimPlugin={id:'motorDegisim',afterDatasetsDraw:function(ch){
+    if(!degisimJ.length) return;
+    var xs=ch.scales.x, a=ch.chartArea, ctx2=ch.ctx;
+    ctx2.save(); ctx2.strokeStyle='#00c853'; ctx2.fillStyle='#00c853'; ctx2.lineWidth=1.5; ctx2.setLineDash([4,3]); ctx2.font='9px sans-serif';
+    degisimJ.forEach(function(j){
+      if(j===0) return;
+      var x = j<0 ? a.right-2 : (xs.getPixelForValue(j-1)+xs.getPixelForValue(j))/2;
+      ctx2.beginPath(); ctx2.moveTo(x,a.top); ctx2.lineTo(x,a.bottom); ctx2.stroke();
+      ctx2.fillText('Motor', Math.min(x+3, a.right-30), a.top+10);
+    });
+    ctx2.restore();
+  }};
+  _chart=new Chart(canvas,{type:'line',plugins:[degisimPlugin],data:{labels:labels,datasets:datasets},options:{responsive:true,maintainAspectRatio:false,animation:{duration:350},plugins:{legend:{display:hasAmbData,labels:{color:'#7a96b8',boxWidth:12,font:{size:10}}},tooltip:{callbacks:{label:function(c){ return c.parsed.y+'\u00b0C'; }}}},scales:{x:{ticks:{color:'#4a6080',font:{size:8},maxRotation:45,maxTicksLimit:8},grid:{color:'#1a2540'}},y:{ticks:{color:'#4a6080',font:{size:9},callback:function(v){ return v+'\u00b0'; }},grid:{color:'#1a2540'}}}}});
 }
 
 // ─── RENDER ───
@@ -1035,13 +1052,17 @@ function renderGecmis(ctx){
   var rows=[];
   DB.tags.forEach(function(t){
     if(fTag!=='all'&&t.name!==fTag) return;
+    var evs=motorDegisimleri(t).reverse(), ei=0;
     t.measurements.slice().reverse().forEach(function(m,ri){
       var origIdx=t.measurements.length-1-ri;
+      while(ei<evs.length && evs[ei].ts>=measKey(m)){ rows.push({ev:evs[ei],tagName:t.name}); ei++; }
       var prev=origIdx>0?t.measurements[origIdx-1]:null;
       rows.push({tag:t,tagName:t.name,m:m,origIdx:origIdx,delta:prev?m.temp-prev.temp:null});
     });
+    for(;ei<evs.length;ei++) rows.push({ev:evs[ei],tagName:t.name});
   });
   var rowsHtml=rows.map(function(r){
+    if(r.ev) return motorDegisimSatiri(r.tagName, r.ev, true);
     var st=alarmStatus(r.m.temp,r.tag); var dHtml='';
     if(r.delta!==null){ var dc=r.delta>0?'up':r.delta<0?'down':'same'; dHtml='<div class="meas-delta '+dc+'">'+(r.delta>0?'\u2191':r.delta<0?'\u2193':'\u2192')+Math.abs(r.delta).toFixed(1)+'\u00b0</div>'; }
     return '<div class="meas-row"><div class="meas-temp '+st+'">'+r.m.temp+'\u00b0</div>'+
@@ -1093,8 +1114,10 @@ function renderTagDetail(ctx){
   var alarmTxt=st==='red'?'&#128308; KIRMIZI ALARM':st==='yellow'?'&#127937; SARI ALARM':'&#128994; NORMAL';
   var trend=calcTrend(tag.measurements);
   var stepByIdx={}; getDeltaTSteps(tag).forEach(function(s){ stepByIdx[s.idx]=s; });
+  var evs=motorDegisimleri(tag).reverse(), ei=0; // en yeni ustte
   var measHtml=tag.measurements.slice().reverse().map(function(m,ri){
     var origIdx=tag.measurements.length-1-ri;
+    var evPre=''; while(ei<evs.length && evs[ei].ts>=measKey(m)){ evPre+=motorDegisimSatiri(tag.name,evs[ei]); ei++; }
     var prev=origIdx>0?tag.measurements[origIdx-1]:null;
     var delta=prev?m.temp-prev.temp:null; var mst=alarmStatus(m.temp,tag); var dHtml='';
     if(delta!==null){ var dc=delta>0?'up':delta<0?'down':'same'; dHtml='<div class="meas-delta '+dc+'">'+(delta>0?'\u2191':delta<0?'\u2193':'\u2192')+Math.abs(delta).toFixed(1)+'\u00b0</div>'; }
@@ -1103,12 +1126,16 @@ function renderTagDetail(ctx){
       var dtv=_r1(m.temp-m.ambient);
       dtLine='<div class="meas-note">&Delta;T '+dtv+'K'+(st?' (<b style="color:'+(st.dDT>=DT_ADIM_ESIK?'var(--red)':st.dDT<=-DT_ADIM_ESIK?'var(--green)':'var(--text-mid)')+'">'+_sgn(st.dDT)+'</b>) &middot; <span style="color:'+nedenRenk(st.neden.kod)+'">'+st.neden.kisa+'</span>':'')+'</div>';
     }
-    return '<div class="meas-row"><div class="meas-temp '+mst+'">'+m.temp+'\u00b0</div>'+
+    return evPre+'<div class="meas-row"><div class="meas-temp '+mst+'">'+m.temp+'\u00b0</div>'+
       '<div class="meas-meta"><div class="meas-date">'+m.date+' '+m.time+(m.ambient!==null&&m.ambient!==undefined?' &middot; Ortam:'+m.ambient+'&deg;':'')+'</div>'+
       dtLine+(m.note?'<div class="meas-note">'+m.note+'</div>':'')+'</div>'+dHtml+
       '<button class="btn btn-sm btn-ghost" onclick="showEditMeas(\''+tag.name+'\','+origIdx+')">\u270e</button>'+
       '<button class="btn btn-sm btn-danger" onclick="confirmDel(\''+tag.name+'\','+origIdx+')">\u2715</button></div>';
-  }).join('')||'<div class="empty-state"><div class="es-icon">&#128200;</div>Olcum yok.</div>';
+  }).join('');
+  for(;ei<evs.length;ei++) measHtml+=motorDegisimSatiri(tag.name,evs[ei]); // ilk olcumden onceki kayitlar
+  if(!measHtml) measHtml='<div class="empty-state"><div class="es-icon">&#128200;</div>Olcum yok.</div>';
+  var bekleyen=bekleyenMotorDegisimi(tag);
+  var bekleyenBlok=(bekleyen&&tag.measurements.length)?'<div style="background:rgba(0,200,83,.07);border:1px solid rgba(0,200,83,.3);border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:11px;color:var(--text-mid);line-height:1.6">&#128295; Motor <b>'+bekleyen.date+' '+bekleyen.time+'</b> tarihinde degistirildi. Henuz yeni motorla olcum yok \u2014 ustteki sicaklik ve analiz <b>eski motora</b> ait. Ilk olcumden itibaren Delta T referansi yeni motor icin bastan olusturulur.</div>':'';
   var chartSection=tag.measurements.length>=2?'<div class="section-div">Grafik</div><div class="card" style="padding:10px"><div class="chart-wrap"><canvas id="tempChart"></canvas></div></div>':'';
   return '<div class="card">'+
     '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">'+
@@ -1131,13 +1158,67 @@ function renderTagDetail(ctx){
     '<button class="btn btn-ghost btn-sm" onclick="showRenameTag(\''+tag.name+'\')">&#9998; Adlandir</button>'+
     '<button class="btn btn-ghost btn-sm" onclick="showTagInfo(\''+tag.name+'\')">&#128300; Bilgi</button>'+
     '<button class="btn btn-ghost btn-sm" onclick="showRefYenile(\''+tag.name+'\')">&#10227; Referans</button>'+
+    '<button class="btn btn-ghost btn-sm" style="border-color:var(--green);color:var(--green)" onclick="showMotorDegisti(\''+tag.name+'\')">&#128295; Motor Degisti</button>'+
     '<button class="btn btn-primary btn-sm" onclick="navigate(\'kayit\',{tag:\''+tag.name+'\'})">+ Olcum</button>'+
     '<button class="btn btn-ghost btn-sm" onclick="navigate(\'rapor\',{tag:\''+tag.name+'\'})">&#128202; Rapor</button>'+
     (tag.measurements.length?'<button class="btn btn-ghost btn-sm" onclick="showAnalysis(\''+tag.name+'\')" style="border-color:var(--accent);color:var(--accent)">&#128300; Analiz</button>':'')+
     '<button class="btn btn-danger btn-sm" onclick="confirmDeleteTag(\''+tag.name+'\')">&#128465; Sil</button>'+
     '</div></div>'+
-    dtYokUyari(tag)+motorSurucuOzet(tag)+chartSection+
+    bekleyenBlok+dtYokUyari(tag)+motorSurucuOzet(tag)+chartSection+
     '<div class="section-div">Olcumler ('+tag.measurements.length+')</div>'+measHtml;
+}
+
+// ─── MOTOR DEGISTI KAYDI (olcum almadan) ───
+function _esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function _pad2(n){ return (n<10?'0':'')+n; }
+// Olcum listelerinde (Tag Detay / Gecmis) araya giren yesil "motor degisti" satiri
+function motorDegisimSatiri(tagName, e, tagGoster){
+  return '<div class="meas-row" style="border-left:3px solid var(--green);background:rgba(0,200,83,.05)">'+
+    '<div class="meas-temp" style="color:var(--green);font-size:18px">&#128295;</div>'+
+    '<div class="meas-meta"><div class="meas-date">'+(tagGoster?'<b>'+tagName+'</b> &middot; ':'')+e.date+' '+e.time+'</div>'+
+    '<div class="meas-note" style="color:var(--green);font-weight:700">MOTOR DEGISTI</div>'+
+    (e.not?'<div class="meas-note">'+_esc(e.not)+'</div>':'')+'</div>'+
+    '<button class="btn btn-sm btn-danger" onclick="confirmDelMotorDegisim(\''+tagName+'\','+e.ts+')">✕</button></div>';
+}
+function showMotorDegisti(tagName){
+  var t=getTag(tagName); if(!t) return;
+  var now=new Date();
+  var dVal=now.getFullYear()+'-'+_pad2(now.getMonth()+1)+'-'+_pad2(now.getDate());
+  var tVal=_pad2(now.getHours())+':'+_pad2(now.getMinutes());
+  showModal('<div class="modal-title">&#128295; Motor Degisti &mdash; '+tagName+'</div>'+
+    '<p style="color:var(--text-mid);font-size:12px;line-height:1.6;margin-bottom:10px">Olcum almadan motor degisimini kaydeder. Degisimden sonraki ilk olcumden itibaren Delta T referansi yeni motor icin bastan olusturulur; eski motorla yeni motor birbiriyle karsilastirilmaz.</p>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" class="form-group">'+
+    '<div><label class="form-label">Degisim Tarihi</label><input type="date" class="form-input" id="mdTarih" value="'+dVal+'" max="'+dVal+'"></div>'+
+    '<div><label class="form-label">Saat</label><input type="time" class="form-input" id="mdSaat" value="'+tVal+'"></div></div>'+
+    '<div class="form-group"><label class="form-label">Not (istege bagli)</label><input type="text" class="form-input" id="mdNot" placeholder="Orn: Yatak sesi, yedek motor takildi"></div>'+
+    '<div class="modal-actions"><button class="btn btn-primary" style="flex:1" onclick="doMotorDegisti(\''+tagName+'\')">Kaydet</button><button class="btn btn-ghost" onclick="closeModal()">Iptal</button></div>');
+}
+function doMotorDegisti(tagName){
+  var t=getTag(tagName); if(!t) return;
+  var dv=(document.getElementById('mdTarih')||{}).value||'', tv=(document.getElementById('mdSaat')||{}).value||'00:00';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dv)){ showToast('Gecerli bir tarih secin','error'); return; }
+  var p=dv.split('-'), hm=tv.split(':');
+  var d=new Date(+p[0],+p[1]-1,+p[2],+hm[0]||0,+hm[1]||0,0,0);
+  if(d.getTime()>Date.now()+60000){ showToast('Ileri tarihli degisim girilemez','error'); return; }
+  var e={ts:d.getTime(), date:_pad2(d.getDate())+'.'+_pad2(d.getMonth()+1)+'.'+d.getFullYear(), time:_pad2(d.getHours())+':'+_pad2(d.getMinutes()),
+         not:((document.getElementById('mdNot')||{}).value||'').trim()};
+  var ev=Array.isArray(t.motorDegisim)?t.motorDegisim:motorDegisimleri(t);
+  if(ev.some(function(x){ return x.ts===e.ts; })){ showToast('Bu tarih/saatte zaten bir degisim kaydi var','warn'); return; }
+  ev.push(e); ev.sort(function(a,b){ return a.ts-b.ts; }); t.motorDegisim=ev;
+  dbSave(); closeModal();
+  showToast(tagName+': motor degisimi kaydedildi ('+e.date+')','success');
+  navigate(currentPage,currentContext,false);
+}
+function confirmDelMotorDegisim(tagName, ts){
+  var e=motorDegisimleri(getTag(tagName)).find(function(x){ return x.ts===ts; }); if(!e) return;
+  showModal('<div class="modal-title">&#9888; Motor Degisim Kaydini Sil</div><p style="color:var(--text-mid);font-size:12px;margin-bottom:8px">'+tagName+' &middot; '+e.date+' '+e.time+' kaydi silinecek. Delta T referansi bu degisim yokmus gibi yeniden hesaplanir.</p>'+
+    '<div class="modal-actions"><button class="btn btn-danger" onclick="doDelMotorDegisim(\''+tagName+'\','+ts+')">Sil</button><button class="btn btn-ghost" onclick="closeModal()">Iptal</button></div>');
+}
+function doDelMotorDegisim(tagName, ts){
+  var t=getTag(tagName); if(!t) return;
+  t.motorDegisim=motorDegisimleri(t).filter(function(x){ return x.ts!==ts; });
+  dbSave(); closeModal(); showToast('Motor degisim kaydi silindi','warn');
+  navigate(currentPage,currentContext,false);
 }
 
 // Delta T analizi gorunmuyorsa NEDEN gorunmedigini acikca soyler (eskiden bolumler sessizce bos kaliyordu)
@@ -1666,7 +1747,9 @@ async function doExportGrafikPDF(){
       head:[['Tarih','Saat','Motor','Ortam','Delta T','DT Degisim','Neden','Durum','Not']],
       body:son10.map(function(r){
         var m=r.m, st=stepMap[r.idx];
-        return [m.date, m.time, m.temp+'°C', fmtAmb(m), fmtDt(m), st?_sgn(st.dDT)+'K':'-', st?st.neden.kisa:'-', pdfDurum(m.temp,tag), m.note||'-'];
+        var evNot=motorDegisimleri(tag).filter(function(e){ return degisimSonrakiOlcum(tag,e.ts)===r.idx; }).map(function(e){ return 'Motor degisti ('+e.date+')'+(e.not?': '+e.not:''); }).join('; ');
+        var notTxt=[evNot, m.note].filter(Boolean).join(' / ')||'-';
+        return [m.date, m.time, m.temp+'°C', fmtAmb(m), fmtDt(m), st?_sgn(st.dDT)+'K':'-', st?st.neden.kisa:'-', pdfDurum(m.temp,tag), notTxt];
       }),
       margin:{left:14,right:14},
       styles:{fontSize:7,cellPadding:1.6},
@@ -1795,6 +1878,32 @@ function motorDegistiNotu(note){
   var n=String(note).toLocaleLowerCase('tr-TR');
   return /motor\s*de[gğ][iı][sş]t[iı]|yeni\s*motor/.test(n);
 }
+// ─── OLCUMDEN BAGIMSIZ MOTOR DEGISIM KAYITLARI ───
+// Motor her zaman olcum aninda degismiyor; degisim ayri bir kayit olarak tag.motorDegisim'e yazilir:
+// [{ts, date:'gg.aa.yyyy', time:'SS:DD', not}]. Kaydin "etkiledigi" olcum, zamani kayittan SONRA olan ilk olcumdur.
+function motorDegisimleri(tag){
+  var a=tag&&tag.motorDegisim; if(!a) return [];
+  if(!Array.isArray(a)) a=Object.values(a);
+  return a.filter(function(e){ return e && typeof e.ts==='number'; }).slice().sort(function(x,y){ return x.ts-y.ts; });
+}
+// Kayittan sonraki ilk olcumun indeksi (yoksa -1: motor degisti ama yeni motorla henuz olcum yok)
+function degisimSonrakiOlcum(tag, ts){
+  for(var i=0;i<tag.measurements.length;i++){ if(measKey(tag.measurements[i])>ts) return i; }
+  return -1;
+}
+// i. olcum ile bir onceki ortamli olcum (prevIdx) arasinda motor degisti mi? (not ya da ayri kayit)
+function motorDegisimArada(tag, prevIdx, i){
+  for(var k=prevIdx+1;k<=i;k++){ if(motorDegistiNotu(tag.measurements[k].note)) return true; }
+  var a=measKey(tag.measurements[prevIdx]), b=measKey(tag.measurements[i]);
+  return motorDegisimleri(tag).some(function(e){ return e.ts>=a && e.ts<b; });
+}
+// Son olcumden SONRA kaydedilmis motor degisimi (yeni motorla olcum bekleniyor) — yoksa null
+function bekleyenMotorDegisimi(tag){
+  var ev=motorDegisimleri(tag); if(!ev.length) return null;
+  var son=ev[ev.length-1], n=tag.measurements.length;
+  if(!n || son.ts>=measKey(tag.measurements[n-1])) return son;
+  return null;
+}
 // upTo indeksine kadar gecerli olan referans baslangic indeksi ve nedeni
 function refStartIndex(tag, upTo){
   var notIdx=-1, manIdx=-1;
@@ -1803,6 +1912,11 @@ function refStartIndex(tag, upTo){
     if(motorDegistiNotu(m.note)) notIdx=i;                                   // en son motor degisimi notu
     if(tag.dtRefFrom && manIdx<0 && measKey(m)>=tag.dtRefFrom) manIdx=i;      // elle yenilemenin ilk olcumu
   }
+  // Olcumden bagimsiz girilen motor degisimleri: referans, degisimden sonraki ilk olcumden baslar
+  motorDegisimleri(tag).forEach(function(e){
+    var j=degisimSonrakiOlcum(tag, e.ts);
+    if(j>=0 && j<=upTo && j>notIdx) notIdx=j;
+  });
   // Hangisi daha yeni olcumdeyse o gecerli
   if(notIdx<0 && manIdx<0) return {idx:0, neden:'ilk'};
   return notIdx>=manIdx ? {idx:notIdx, neden:'motor'} : {idx:manIdx, neden:'manuel'};
@@ -1848,7 +1962,7 @@ function showRefYenile(tagName){
   showModal('<div class="modal-title">&#10227; Delta T Referansini Yenile</div>'+
     '<p style="color:var(--text-mid);font-size:12px;line-height:1.7;margin-bottom:8px">Su anki: <b>'+(refAciklama(dt)||'referans yok')+'</b><br><br>'+
     'Referans, son olcumden (<b>'+son.date+' '+son.time+'</b>) itibaren ilk '+REF_OLCUM+' ortamli olcumle yeniden olusturulur. '+
-    'Yukte kalici degisiklik, bakim gibi durumlarda kullanin. Motor degisiminde gerek yok: notuna "Motor degisti" ya da "Yeni motor" yazmaniz yeterli.</p>'+
+    'Yukte kalici degisiklik, bakim gibi durumlarda kullanin. Motor degisiminde gerek yok: Tag Detay\'daki "&#128295; Motor Degisti" ile kaydedin (olcum gerekmez) ya da olcum notuna "Motor degisti" yazin.</p>'+
     '<div class="modal-actions"><button class="btn btn-primary" style="flex:1" onclick="doRefYenile(\''+tagName+'\')">Yenile</button><button class="btn btn-ghost" onclick="closeModal()">Iptal</button></div>');
 }
 function calcHealthScore(tag, asOfIndex){
@@ -1896,6 +2010,8 @@ function getDeltaTSteps(tag, n){
   var out=[], prev=null, prevIdx=-1;
   tag.measurements.forEach(function(m, i){
     if(!_ambOk(m)) return;
+    // Arada motor degistiyse eski motorla yeni motor karsilastirilmaz — adim zinciri yeni motordan baslar
+    if(prev && motorDegisimArada(tag, prevIdx, i)) prev=null;
     if(prev){
       var dM=_r1(m.temp-prev.temp), dA=_r1(m.ambient-prev.ambient);
       var dt=_r1(m.temp-m.ambient), pdt=_r1(prev.temp-prev.ambient);
@@ -2055,6 +2171,7 @@ function showAnalysis(tagName){
     '<div style="font-size:13px;margin-bottom:10px">Olcum: <b style="color:var(--accent)">'+last.temp+'&deg;C</b>'+
     (last.ambient!==null&&last.ambient!==undefined?' &nbsp;|&nbsp; Ortam: <b>'+last.ambient+'&deg;C</b>':'')+
     '</div>'+
+    (function(){ var b=bekleyenMotorDegisimi(tag); return b?'<div style="font-size:11px;color:var(--green);margin-bottom:10px;padding:8px 10px;border:1px solid rgba(0,200,83,.4);border-radius:6px">&#128295; Motor '+b.date+' '+b.time+' tarihinde degistirildi — bu analiz eski motorun son olcumune ait.</div>':''; })()+
     '<div class="alarm-bar alarm-'+st+'" style="margin-bottom:10px"><span>'+stIcon+' Durum: '+stTxt+' ('+tag.yellowLimit+'-'+tag.redLimit+'&deg;C esik)</span></div>'+
     (function(){ var g=genelDurum(tag,st,dt,ardisik,sonAdim); return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:8px 10px;border:1px solid '+genelRenk(g.kod)+';border-radius:6px"><b style="color:'+genelRenk(g.kod)+';font-family:var(--head);font-size:16px;letter-spacing:1px">'+g.txt+'</b><span style="font-size:11px;color:var(--text-mid)">'+(g.nedenler.join(' &middot; ')||'Sicaklik ve Delta T normal')+'</span></div>'; })()+
     dtBlock+ardisikBlock+dtStepsHtml(tag,5)+gapBlock+
@@ -2136,18 +2253,21 @@ function classifyReplacement(tag){
     else break;
   }
   var cls;
-  if(run >= DEGISIM_ARDISIK) cls='degisim';
+  var bekleyen = bekleyenMotorDegisimi(tag);
+  // Son olcumden sonra motor degistirilmis: son olcum ESKI motora ait, aday listelerinde tutulmaz
+  if(bekleyen) cls='degisti';
+  else if(run >= DEGISIM_ARDISIK) cls='degisim';
   else if(run >= 1) cls='teyit';
   else if(st!=='normal') cls='takip';
   else if(rising) cls='izleme';
   else cls='normal';
-  return {tag:tag, tagName:tag.name, cls:cls, run:run, temp:last.temp, ambient:last.ambient, st:st, dt:dt, rising:rising,
+  return {tag:tag, tagName:tag.name, cls:cls, run:run, bekleyen:bekleyen, temp:last.temp, ambient:last.ambient, st:st, dt:dt, rising:rising,
           score:calcHealthScore(tag), lastDate:last.date, recent:tag.measurements.slice(-4).map(function(m){ return m.temp; })};
 }
 
 function getDegisimData(){
   var items = DB.tags.map(classifyReplacement).filter(Boolean);
-  var g = {degisim:[], teyit:[], takip:[], izleme:[], normal:[]};
+  var g = {degisim:[], teyit:[], takip:[], izleme:[], degisti:[], normal:[]};
   items.forEach(function(it){ g[it.cls].push(it); });
   return {items:items, g:g, totalTags:DB.tags.length,
           totalMeas:DB.tags.reduce(function(s,t){ return s+t.measurements.length; },0)};
@@ -2165,6 +2285,7 @@ function degisimNote(it){
   if(it.cls==='teyit') return 'Kirmizi + Delta T yukselisi: '+it.run+'/'+DEGISIM_ARDISIK+' olcum, teyit bekleniyor';
   if(it.cls==='takip') return stTxt+(it.rising?', Delta T yukseliyor (degisim degil, yakin takip)':', Delta T yukselisi yok');
   if(it.cls==='izleme') return 'Sicaklik normal, Delta T yukseliyor';
+  if(it.cls==='degisti') return 'Motor '+it.bekleyen.date+' tarihinde degistirildi, yeni motorla olcum bekleniyor'+(it.bekleyen.not?' ('+it.bekleyen.not+')':'');
   return '';
 }
 function showDegisimRaporu(){
@@ -2190,6 +2311,8 @@ function showDegisimRaporu(){
     ((g.degisim.length||g.teyit.length)?'<div style="font-size:11px;color:var(--text-mid);line-height:1.6;margin-top:10px;padding:8px 10px;border-left:3px solid var(--accent);background:var(--panel)">&#128269; '+TITRESIM_NOTU+'</div>':'')+
     list('Yakin takip','var(--yellow)',g.takip)+
     list('Izleme','var(--accent)',g.izleme)+
+    (g.degisti.length?'<div style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--green);margin:10px 0 4px">Motor degistirildi &mdash; olcum bekleniyor ('+g.degisti.length+')</div>'+
+      g.degisti.map(function(it){ return '<div style="padding:6px 0;border-bottom:1px solid var(--border)"><div style="font-family:var(--head);font-size:14px;font-weight:700;color:var(--text)">'+it.tagName+'</div><div style="font-size:10px;color:var(--text-dim)">'+degisimNote(it)+'</div></div>'; }).join(''):'')+
     '<div style="font-size:11px;color:var(--text-dim);margin-top:10px">Normal: '+g.normal.length+' / '+d.totalTags+' tag</div>'+
     '<div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal()">Kapat</button><button class="btn btn-primary" style="flex:1" onclick="doExportDegisimPDF()">&#128196; PDF Indir</button></div>';
   showModal(html);
@@ -2264,6 +2387,13 @@ function doExportDegisimPDF(){
         g.izleme.map(function(it){ return [it.tagName, it.temp+'°C', it.tag.yellowLimit+' / '+it.tag.redLimit+'°C', degisimDtText(it), sonNeden(it), String(it.score)]; }), BLUE);
     }
 
+    // 5. Motor degistirildi, yeni olcum bekleniyor
+    if(g.degisti.length){
+      heading(no()+'Motor degistirildi (yeni motorla olcum bekleniyor)', GRN);
+      table(['Tag','Degisim tarihi','Not','Eski motor son olcum'],
+        g.degisti.map(function(it){ return [it.tagName, it.bekleyen.date+' '+it.bekleyen.time, it.bekleyen.not||'-', it.temp+'°C ('+it.lastDate+')']; }), GRN);
+    }
+
     // Kullanilan esikler
     heading('Kullanilan esikler', BLUE);
     table(['Parametre','Esik'], [
@@ -2283,6 +2413,7 @@ function doExportDegisimPDF(){
     if(g.teyit.length) sub.push('Teyit bekleyen: '+g.teyit.map(function(i){ return i.tagName; }).join(', '));
     if(g.takip.length) sub.push('Yakin takip: '+g.takip.map(function(i){ return i.tagName; }).join(', '));
     if(g.izleme.length) sub.push('Izleme: '+g.izleme.map(function(i){ return i.tagName; }).join(', '));
+    if(g.degisti.length) sub.push('Motoru degistirilen (olcum bekleniyor): '+g.degisti.map(function(i){ return i.tagName; }).join(', '));
     sub.push('Normal: '+g.normal.length+' motor');
     var sumTxt = parts[0]+'  '+sub.join('. ')+'.'+((g.degisim.length||g.teyit.length)?'  Degisim adayi ve teyit bekleyen motorlarda sicaklik ve Delta T yukselisi var; degisim karari oncesinde titresim analiziyle teyit alinmasi onerilir.':'');
     doc.setFontSize(9.5); var sl = doc.splitTextToSize(sumTxt, W-8);
