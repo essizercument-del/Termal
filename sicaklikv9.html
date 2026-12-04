@@ -3024,6 +3024,15 @@ function qrKapat(){
   if(_qrStream){ _qrStream.getTracks().forEach(function(t){ t.stop(); });_qrStream=null; }
 }
 function qrSonuc(qrKod){
+  // Etiketlerdeki QR tam baglanti tasir: ...sicaklikv9.html?unite=<ad>&tag=<ad>
+  // Baska unitenin etiketiyse once o uniteye gecilir, sonra tag acilir.
+  var qp=null;
+  try{ var qu=new URL(qrKod); if(qu.searchParams.get('unite')||qu.searchParams.get('tag')) qp={unite:qu.searchParams.get('unite'), tag:qu.searchParams.get('tag')}; }catch(e){}
+  if(qp){
+    if(qp.unite && fbSafe(qp.unite)!==AKTIF_UNITE){ uniteYukleVeTagAc(qp.unite, qp.tag); showToast('Unite aciliyor: '+qp.unite,'success'); return; }
+    if(!qp.tag){ showToast('QR kodunda tag yok','warn'); return; }
+    qrKod=qp.tag;
+  }
   var tag=getTag(qrKod);
   if(tag){ navigate('tag_detail',{tag:qrKod}); showToast('Acildi: '+qrKod,'success'); }
   else{
