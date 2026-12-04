@@ -322,6 +322,225 @@ function dbSave(fromCloud){
   _syncTimer = setTimeout(function(){ syncNow(); }, 2500);
 }
 
+// ─── POCKETBASE YEDEK KOPYASI (Firebase ana kaynak, PocketBase tek yonlu kopya) ───
+// Firebase'e basarili her kayittan sonra unitenin tamami NAS'taki PocketBase'e eslenir.
+// Kayit kimlikleri icerikten uretilir (termal-aktar.html ile AYNI yontem), boylece daha once
+// aktarilan kayitlar taninir. PocketBase'e ulasilamazsa sessizce atlanir; Firebase etkilenmez.
+var PB_URL_VARSAYILAN = 'https://kestirim-bakim.crane-tarpon.ts.net';
+var PBM = { calisan:{}, tekrar:{}, durum:null };
+function pbUrl(){ return (localStorage.getItem('termal_pb_url')||PB_URL_VARSAYILAN).replace(/\/+$/,''); }
+function pbToken(){ return localStorage.getItem('termal_pb_token')||''; }
+function pbDurumYaz(ok, metin){
+  PBM.durum={ ok:ok, metin:metin, zaman:new Date().toISOString() };
+  try{ localStorage.setItem('termal_pb_durum', JSON.stringify(PBM.durum)); }catch(e){}
+  var el=document.getElementById('pbDurumEl'); if(el) el.innerHTML=pbDurumHtml();
+}
+function pbDurumHtml(){
+  var d=PBM.durum; if(!d){ try{ d=JSON.parse(localStorage.getItem('termal_pb_durum')||'null'); }catch(e){} }
+  if(!pbToken()) return '<span style="color:var(--text-dim)">&#9675; Giris yapilmadi — kopya alinmiyor</span>';
+  if(!d) return '<span style="color:var(--text-dim)">Henuz kopya alinmadi</span>';
+  var t=new Date(d.zaman); var zs=t.toLocaleDateString('tr-TR')+' '+t.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+  return '<span style="color:'+(d.ok?'var(--green)':'var(--red)')+'">'+(d.ok?'&#9679; ':'&#9888; ')+d.metin+'</span><br><span style="color:var(--text-dim)">'+zs+'</span>';
+}
+function pbIstek(method, path, body){
+  var opt={ method:method, headers:{ Authorization:pbToken() } };
+  if(body!==undefined){ opt.headers['Content-Type']='application/json'; opt.body=JSON.stringify(body); }
+  return fetch(pbUrl()+path, opt).then(function(r){
+    return r.text().then(function(txt){
+      var j=null; try{ j=txt?JSON.parse(txt):null; }catch(e){}
+      if(!r.ok){ var err=new Error((j&&j.message)||('HTTP '+r.status)); err.status=r.status; throw err; }
+      return j;
+    });
+  });
+}
+function pbQ(s){ return "'"+String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+"'"; }
+function pbTumu(coll, filtre, alanlar){
+  var out=[];
+  function sayfa(n){
+    return pbIstek('GET','/api/collections/'+coll+'/records?perPage=500&page='+n+'&skipTotal=1&filter='+encodeURIComponent(filtre)+'&fields='+alanlar)
+      .then(function(j){ out=out.concat(j.items||[]); return (j.items||[]).length===500 ? sayfa(n+1) : out; });
+  }
+  return sayfa(1);
+}
+function pbCyrb53(str, seed){
+  var h1=0xdeadbeef^seed, h2=0x41c6ce57^seed;
+  for(var i=0,ch;i<str.length;i++){ ch=str.charCodeAt(i); h1=Math.imul(h1^ch,2654435761); h2=Math.imul(h2^ch,1597334677); }
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+  h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return (4294967296*(2097151&h2)+(h1>>>0)).toString(36);
+}
+function pbSabitId(str){ return (pbCyrb53(str,1)+pbCyrb53(str,7)+'000000000000000').slice(0,15); }
+function pbTarih(date, time, ts){
+  var d=null;
+  if(typeof ts==='number') d=new Date(ts);
+  else if(date){
+    var s=String(date).trim(), m;
+    if((m=s.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/))) d=new Date(+m[3],+m[2]-1,+m[1]);
+    else if((m=s.match(/^(\d{4})-(\d{2})-(\d{2})/))) d=new Date(+m[1],+m[2]-1,+m[3]);
+    if(d){ var hm=String(time||'0:0').split(':'); d.setHours(+hm[0]||0,+hm[1]||0,0,0); }
+  }
+  if(!d||isNaN(d)) return null;
+  return d.toISOString().replace('T',' ');
+}
+function pbSayi(v){ var n=parseFloat(v); return isFinite(n)?n:null; }
+function pbDizi(x){ return Array.isArray(x)?x.filter(Boolean):(x&&typeof x==='object'?Object.values(x).filter(Boolean):[]); }
+
+// Bir unitenin PocketBase'de olmasi gereken hali (kimlikler dahil)
+function pbIstenen(uniteId, veri){
+  return sanitizeTags(JSON.parse(JSON.stringify(veri.tags||[]))).map(function(t, sira){
+    var olc={}, tekrar={}, md={};
+    pbDizi(t.measurements).forEach(function(m){
+      var tarih=pbTarih(m.date,m.time,m.ts), sic=pbSayi(m.temp);
+      if(!tarih||sic===null) return;
+      var anahtar=['o',uniteId,t.name,m.date,m.time,sic,m.ambient,m.note].join('|');
+      tekrar[anahtar]=(tekrar[anahtar]||0)+1;
+      var kayit={ tag:null, sicaklik:sic, olcum_tarihi:tarih, aciklama:String(m.note||'').slice(0,1000) };
+      var amb=pbSayi(m.ambient); if(amb!==null) kayit.ortam=amb;
+      olc[pbSabitId(anahtar+'#'+tekrar[anahtar])]=kayit;
+    });
+    motorDegisimleri(t).forEach(function(e){
+      var tarih=pbTarih(e.date,e.time,e.ts); if(!tarih) return;
+      md[pbSabitId(['m',uniteId,t.name,e.ts,e.date,e.time].join('|'))]={ tag:null, tarih:tarih, aciklama:String(e.not||'').slice(0,1000) };
+    });
+    var bilgi={ ad:t.name.trim(), sira:sira+1, sari_limit:pbSayi(t.yellowLimit), kirmizi_limit:pbSayi(t.redLimit),
+                uyari_gun:parseInt(t.warnAfterDays,10)||0, ortam_takip:!!t.trackAmbient };
+    return { bilgi:bilgi, olc:olc, md:md, imza:JSON.stringify([bilgi,Object.keys(olc).sort(),Object.keys(md).sort()]) };
+  });
+}
+
+function pbHavuz(isler, n){
+  var i=0;
+  function isci(){ if(i>=isler.length) return Promise.resolve(); var f=isler[i++]; return f().then(isci); }
+  var p=[]; for(var k=0;k<Math.min(n,isler.length);k++) p.push(isci());
+  return Promise.all(p);
+}
+
+// Bir tagin olcum/motor degisim kayitlarini PocketBase ile esitler
+function pbKayitEsitle(coll, tagId, istenen, silmeSerbest){
+  return pbTumu(coll,'tag='+pbQ(tagId),'id').then(function(mevcut){
+    var varMi={}; mevcut.forEach(function(x){ varMi[x.id]=1; });
+    var isler=[], eklenen=0, silinen=0;
+    Object.keys(istenen).forEach(function(id){
+      if(varMi[id]) return;
+      var k=istenen[id]; k.id=id; k.tag=tagId;
+      isler.push(function(){ return pbIstek('POST','/api/collections/'+coll+'/records',k).then(function(){ eklenen++; }); });
+    });
+    if(silmeSerbest) mevcut.forEach(function(x){
+      if(istenen[x.id]) return;
+      isler.push(function(){ return pbIstek('DELETE','/api/collections/'+coll+'/records/'+x.id).then(function(){ silinen++; }); });
+    });
+    return pbHavuz(isler,4).then(function(){ return { eklenen:eklenen, silinen:silinen }; });
+  });
+}
+
+function pbUniteEsitle(veri){
+  var ad=String(veri.unitName||'').trim(); if(!ad) return Promise.resolve();
+  var onbellekAnahtar='termal_pb_imza_'+ad;
+  var onbellek={}; try{ onbellek=JSON.parse(localStorage.getItem(onbellekAnahtar)||'{}'); }catch(e){}
+  var ozet={ eklenen:0, silinen:0, korunan:false };
+  return pbTumu('uniteler','ad='+pbQ(ad),'id').then(function(l){
+    if(l.length) return l[0].id;
+    return pbIstek('POST','/api/collections/uniteler/records',{ ad:ad }).then(function(r){ onbellek={}; return r.id; });
+  }).then(function(uniteId){
+    var istenen=pbIstenen(uniteId, veri);
+    var olcumSayisi=istenen.reduce(function(s,t){ return s+Object.keys(t.olc).length; },0);
+    return pbTumu('tagler','unite='+pbQ(uniteId),'id,ad').then(function(mevcutTag){
+      // Sigorta: unite bir anda tamamen bosaldiysa (tum tagler ya da tum olcumler gitti) silmeleri
+      // PocketBase'e YANSITMA; kopya, kazara/topluca silinen verinin yedegi olarak kalsin.
+      var topluSilme = mevcutTag.length>0 && (istenen.length===0 || olcumSayisi===0);
+      if(topluSilme) ozet.korunan=true;
+      var tagId={}; mevcutTag.forEach(function(t){ tagId[t.ad]=t.id; });
+      var yeniImza={}, z=Promise.resolve();
+      istenen.forEach(function(t){
+        z=z.then(function(){
+          var id=tagId[t.bilgi.ad]; delete tagId[t.bilgi.ad];
+          if(id && onbellek[t.bilgi.ad]===t.imza+'|'+id){ yeniImza[t.bilgi.ad]=onbellek[t.bilgi.ad]; return; } // degismemis
+          var b=JSON.parse(JSON.stringify(t.bilgi)); b.unite=uniteId;
+          return (id ? pbIstek('PATCH','/api/collections/tagler/records/'+id,b) : pbIstek('POST','/api/collections/tagler/records',b))
+            .then(function(r){
+              return pbKayitEsitle('sicaklik_olcumleri', r.id, t.olc, !topluSilme).then(function(s1){
+                return pbKayitEsitle('motor_degisim', r.id, t.md, !topluSilme).then(function(s2){
+                  ozet.eklenen+=s1.eklenen+s2.eklenen; ozet.silinen+=s1.silinen+s2.silinen;
+                  yeniImza[t.bilgi.ad]=t.imza+'|'+r.id;
+                });
+              });
+            });
+        });
+      });
+      return z.then(function(){
+        // Uygulamada artik olmayan tagler (silinmis/yeniden adlandirilmis) -> PocketBase'den de sil
+        if(topluSilme) return;
+        var kalan=Object.keys(tagId);
+        return pbHavuz(kalan.map(function(n){ return function(){ return pbIstek('DELETE','/api/collections/tagler/records/'+tagId[n]).then(function(){ ozet.silinen++; }); }; }),4);
+      }).then(function(){
+        try{ localStorage.setItem(onbellekAnahtar, JSON.stringify(yeniImza)); }catch(e){}
+      });
+    });
+  }).then(function(){ return ozet; });
+}
+
+// Firebase'e basarili kayittan sonra cagrilir. Ayni unite icin ust uste gelirse sonuncusu tekrar calisir.
+function pbKopyala(veri){
+  if(!pbToken() || !veri || !veri.unitName) return;
+  var ad=String(veri.unitName).trim(), kopya=JSON.parse(JSON.stringify(veri));
+  if(PBM.calisan[ad]){ PBM.tekrar[ad]=kopya; return; }
+  PBM.calisan[ad]=true;
+  pbIstek('POST','/api/collections/users/auth-refresh').then(function(j){
+    if(j&&j.token) localStorage.setItem('termal_pb_token', j.token);
+    return pbUniteEsitle(kopya);
+  }).then(function(o){
+    var m=ad+': kopya guncel'+(o.eklenen||o.silinen?' (+'+o.eklenen+' / -'+o.silinen+')':'');
+    if(o.korunan) m+=' — toplu silme PocketBase\'e yansitilmadi';
+    pbDurumYaz(true, m);
+  }).catch(function(e){
+    if(e.status===401||e.status===403){ localStorage.removeItem('termal_pb_token'); pbDurumYaz(false,'PocketBase oturumu doldu, Yedek sayfasindan tekrar giris yapin'); }
+    else pbDurumYaz(false, ad+': kopyalanamadi ('+e.message+') — sonraki kayitta tekrar denenecek');
+  }).then(function(){
+    PBM.calisan[ad]=false;
+    if(PBM.tekrar[ad]){ var s=PBM.tekrar[ad]; delete PBM.tekrar[ad]; pbKopyala(s); }
+  });
+}
+function pbUniteAdDegisti(eski, yeni){
+  if(!pbToken()||!eski||!yeni||eski===yeni) return;
+  pbTumu('uniteler','ad='+pbQ(eski),'id').then(function(l){
+    if(l.length) return pbIstek('PATCH','/api/collections/uniteler/records/'+l[0].id,{ ad:yeni });
+  }).then(function(){
+    try{ var o=localStorage.getItem('termal_pb_imza_'+eski); if(o){ localStorage.setItem('termal_pb_imza_'+yeni,o); localStorage.removeItem('termal_pb_imza_'+eski); } }catch(e){}
+  }).catch(function(e){ pbDurumYaz(false,'Unite adi PocketBase\'de guncellenemedi: '+e.message); });
+}
+
+function showPbGiris(){
+  showModal('<div class="modal-title">&#128190; PocketBase Yedegi</div>'+
+    '<p style="font-size:11px;color:var(--text-dim);margin-bottom:10px;line-height:1.6">NAS\'taki PocketBase\'in <b>users</b> hesabiyla giris yapin (admin hesabi degil). Sifre cihazda saklanmaz.</p>'+
+    '<div class="form-group"><label class="form-label">Adres</label><input type="text" class="form-input" id="pbUrlIn" value="'+pbUrl()+'"></div>'+
+    '<div class="form-group"><label class="form-label">E-posta</label><input type="email" class="form-input" id="pbMailIn" autocomplete="username"></div>'+
+    '<div class="form-group"><label class="form-label">Sifre</label><input type="password" class="form-input" id="pbSifreIn" autocomplete="current-password"></div>'+
+    '<div class="modal-actions"><button class="btn btn-primary" onclick="doPbGiris()">Giris Yap</button><button class="btn btn-ghost" onclick="closeModal()">Iptal</button></div>');
+}
+function doPbGiris(){
+  var url=document.getElementById('pbUrlIn').value.trim().replace(/\/+$/,'');
+  if(!/^https:\/\//.test(url)){ showToast('Adres https:// ile baslamali','error'); return; }
+  localStorage.setItem('termal_pb_url', url);
+  fetch(url+'/api/collections/users/auth-with-password',{ method:'POST', headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({ identity:document.getElementById('pbMailIn').value.trim(), password:document.getElementById('pbSifreIn').value }) })
+    .then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.message||('HTTP '+r.status)); return j; }); })
+    .then(function(j){
+      localStorage.setItem('termal_pb_token', j.token);
+      closeModal(); showToast('PocketBase girisi tamam, kopya aliniyor...','success');
+      pbTamEsitle();
+    }).catch(function(e){ showToast('PocketBase girisi basarisiz: '+e.message,'error'); });
+}
+function pbCikis(){
+  localStorage.removeItem('termal_pb_token'); pbDurumYaz(false,'Cikis yapildi');
+  showToast('PocketBase yedegi kapatildi','warn'); navigate(currentPage,currentContext,false);
+}
+// Onbellegi yok sayip aktif uniteyi bastan karsilastirir
+function pbTamEsitle(){
+  if(!DB||!DB.unitName){ showToast('Once bir unite secin','warn'); return; }
+  try{ localStorage.removeItem('termal_pb_imza_'+String(DB.unitName).trim()); }catch(e){}
+  pbDurumYaz(true,'Esitleniyor...'); pbKopyala(DB);
+}
+
 // ─── OTOMATIK BULUT SENKRONU ───
 // Her yerel kayittan sonra (2.5 sn bekleyip) unite buluta gonderilir. Gonderilene kadar
 // 'termal_pending_<unite>' bayragi tutulur; uygulama kapanip acilsa bile, bayrak varsa
@@ -341,6 +560,7 @@ function syncNow(){
   payload.lastSync = new Date().toISOString();
   return firebaseDB.ref('termal/'+u).set(payload).then(function(){
     if(seq===_saveSeq || AKTIF_UNITE!==u) setPending(u, false);
+    pbKopyala(payload);
   }).catch(function(e){
     showToast('Buluta otomatik kayit basarisiz: '+e.message+' — veri cihazda duruyor','warn');
   });
@@ -575,6 +795,7 @@ function uniteVerisiGetir(uniteAdi, force){
       var beforeCnt = data.tags ? (Array.isArray(data.tags)?data.tags.length:Object.keys(data.tags).length) : 0;
       data.tags = sanitizeTags(data.tags);
       DB=data; dbSave(true);
+      pbKopyala(data);
       if(data.tags.length<beforeCnt) showToast((beforeCnt-data.tags.length)+' bozuk tag kaydi atlandi (muhtemelen elle Firebase duzenlemesinden)','warn');
     });
   });
@@ -651,7 +872,7 @@ function yeniUniteKaydet(){
     var payload=JSON.parse(JSON.stringify(DB));
     payload.lastSync=new Date().toISOString();
     firebaseDB.ref('termal/'+adSafe).set(payload)
-      .then(function(){ showToast('Unite olusturuldu: '+ad,'success'); })
+      .then(function(){ showToast('Unite olusturuldu: '+ad,'success'); pbKopyala(payload); })
       .catch(function(e){ showToast('Hata: '+e.message,'error'); });
   }
   checkSetup();
@@ -683,8 +904,9 @@ function doEditUniteAdi(oldName){
     firebaseDB.ref('termal/'+oldName).once('value').then(function(snap){
       var data=snap.val();
       if(!data){ showToast('Unite verisi bulunamadi','error'); return; }
-      data.unitName=yeniAdRaw;
+      var eskiUniteAdi=data.unitName; data.unitName=yeniAdRaw;
       firebaseDB.ref('termal/'+yeniSafe).set(data).then(function(){
+        pbUniteAdDegisti(eskiUniteAdi, yeniAdRaw);
         return firebaseDB.ref('termal/'+oldName).remove();
       }).then(function(){
         if(AKTIF_UNITE===oldName){
@@ -711,7 +933,7 @@ function pushToCloud(){
   var payload=JSON.parse(JSON.stringify(DB));
   payload.lastSync=new Date().toISOString();
   firebaseDB.ref('termal/'+u).set(payload)
-    .then(function(){ if(seq===_saveSeq) setPending(u,false); showToast('Kaydedildi: '+u,'success'); })
+    .then(function(){ if(seq===_saveSeq) setPending(u,false); showToast('Kaydedildi: '+u,'success'); pbKopyala(payload); })
     .catch(function(e){ showToast('HATA: '+e.message,'error'); });
 }
 function pullFromCloud(){
@@ -1434,7 +1656,7 @@ function doDeleteTag(tagName){
     var payload=JSON.parse(JSON.stringify(DB));
     payload.lastSync=new Date().toISOString();
     firebaseDB.ref('termal/'+AKTIF_UNITE).set(payload)
-      .then(function(){ showToast('Bulut da guncellendi','success'); })
+      .then(function(){ showToast('Bulut da guncellendi','success'); pbKopyala(payload); })
       .catch(function(e){ showToast('Bulut guncellenemedi: '+e.message+' — Yedek sayfasindan Buluta Kaydet ile tekrar deneyin','error'); });
   } else {
     showToast('Bulut baglantisi yok — Yedek sayfasindan Buluta Kaydet ile senkronize edin','warn');
@@ -2617,6 +2839,11 @@ function renderYedek(){
     '<div style="display:flex;gap:7px"><button class="btn btn-primary btn-full" onclick="pushToCloud()"'+(isConn?'':' disabled')+'>&uarr; Buluta Kaydet</button><button class="btn btn-ghost btn-full" onclick="pullFromCloud()"'+(isConn?'':' disabled')+'>&darr; Buluttan Yukle</button></div>'+
     (!isConn?'<p style="font-size:10px;color:var(--text-dim);margin-top:9px;line-height:1.7">&#9881; Ayarlar butonuyla Firebase bilgilerini girerek bulut ozelligini aktif edin.</p>':'')+
     '</div>'+
+    '<div class="card"><div class="card-head"><div class="dot"></div>&#128190; PocketBase Yedegi (NAS)</div>'+
+    '<div id="pbDurumEl" style="font-size:11px;line-height:1.7;margin-bottom:10px">'+pbDurumHtml()+'</div>'+
+    (pbToken() ? '<div style="display:flex;gap:7px"><button class="btn btn-primary btn-full" onclick="pbTamEsitle()">&#8635; Simdi Esitle</button><button class="btn btn-ghost btn-full" onclick="pbCikis()">Kapat</button></div>'
+               : '<button class="btn btn-primary btn-full" onclick="showPbGiris()">PocketBase\'e Giris Yap</button>')+
+    '<p style="font-size:10px;color:var(--text-dim);margin-top:9px;line-height:1.7">Firebase ana kaynaktir. Her bulut kaydindan sonra unite NAS\'a da kopyalanir. PocketBase\'te elle yapilan degisiklikler buraya gelmez.</p></div>'+
     '<div class="card"><div class="card-head"><div class="dot"></div>Yerel Yedek</div>'+
     '<p style="font-size:11px;color:var(--text-dim);margin-bottom:9px">Dosya: <code style="color:var(--accent)">'+DB.unitName+'_'+today+'.json</code></p>'+
     '<button class="btn btn-primary btn-full" onclick="doExport()">&darr; JSON Indir</button></div>'+
