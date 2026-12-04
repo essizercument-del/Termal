@@ -70,13 +70,20 @@
 
   <div class="kutu gizli" id="ayarKutu">
     <h2>3 · Etiket</h2>
-    <label for="taban">Termal Takip adresi (QR bu adresi açar)</label>
-    <input id="taban" type="url" value="https://essizercument-del.github.io/Termal/sicaklikv9.html">
-    <div class="not">Telefonda Termal Takip'i hangi adresten açıyorsan o olmalı (sonunda ? olmadan).</div>
+    <label for="mod">QR okutulunca ne açılsın?</label>
+    <select id="mod">
+      <option value="ozet" selected>Özet kartı (herkes görebilir, salt okunur; kartta "Termal Takip'te aç" butonu var)</option>
+      <option value="uygulama">Doğrudan Termal Takip (giriş gerekir)</option>
+    </select>
+    <div id="uygKutu" class="gizli">
+      <label for="taban">Termal Takip adresi</label>
+      <input id="taban" type="url" value="https://essizercument-del.github.io/Termal/sicaklikv9.html">
+      <div class="not">Telefonda Termal Takip'i hangi adresten açıyorsan o olmalı (sonunda ? olmadan).</div>
+    </div>
     <div class="satir">
       <div><label for="boy">Etiket boyu</label>
         <select id="boy"><option value="k">Küçük (QR 30 mm)</option><option value="o" selected>Orta (QR 40 mm)</option><option value="b">Büyük (QR 62 mm)</option></select></div>
-      <div><label for="yazi">Alt yazı</label><input id="yazi" type="text" value="Termal ölçüm için okutun"></div>
+      <div><label for="yazi">Alt yazı</label><input id="yazi" type="text" value="Sıcaklık geçmişi için okutun"></div>
     </div>
     <button id="olustur">Etiketleri oluştur</button>
     <button id="yazdir" class="ikincil">Yazdır (A4)</button>
@@ -2390,7 +2397,7 @@ var qrcode = function() {
 <script>
 (function () {
   "use strict";
-  var token = "", uniteler = [], tagler = [];
+  var token = "", admin = false, uniteler = [], tagler = [];
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function depo(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
@@ -2415,9 +2422,11 @@ var qrcode = function() {
       return fetch("/api/collections/" + coll + "/auth-with-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: body })
         .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || "Giriş başarısız"); return j; }); });
     }
-    dene("users").catch(function () { return dene("_superusers"); }).then(function (j) {
+    dene("users").catch(function () { return dene("_superusers").then(function (j) { admin = true; return j; }); }).then(function (j) {
       token = j.token; $("sifre").value = "";
       $("girisMesaj").textContent = "Giriş başarılı.";
+      return semaKontrol();
+    }).then(function () {
       return tumu("uniteler", "&sort=ad");
     }).then(function (l) {
       uniteler = l;
@@ -2429,10 +2438,52 @@ var qrcode = function() {
     }).catch(function (err) { $("girisMesaj").className = "mesaj hata"; $("girisMesaj").textContent = err.message; });
   });
 
+  // Ozet karti icin: tagler'e qr_token alani + herkese acik okuma kurallari (QR anahtariyla)
+  var AUTH = '@request.auth.id != ""', HDR = "@request.headers.x_qr_token";
+  var KURAL = {
+    tagler: AUTH + ' || (qr_token != "" && qr_token = ' + HDR + ")",
+    sicaklik_olcumleri: AUTH + ' || (tag.qr_token != "" && tag.qr_token = ' + HDR + ")",
+    motor_degisim: AUTH + ' || (tag.qr_token != "" && tag.qr_token = ' + HDR + ")",
+    uniteler: AUTH + " || (" + HDR + ' != "" && tagler_via_unite.qr_token ?= ' + HDR + ")"
+  };
+  var hazir = false;
+  function adminIstek(method, path, body) {
+    return fetch(path, { method: method, headers: { Authorization: token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error((j.message || "HTTP " + r.status) + (j.data ? " " + JSON.stringify(j.data) : "")); return j; }); });
+  }
+  function semaKontrol() {
+    if (!admin) {
+      return api("/api/collections/tagler/records?perPage=1&skipTotal=1&fields=id,qr_token").then(function (j) {
+        hazir = !!(j.items && j.items[0] && "qr_token" in j.items[0]);
+        if (!hazir) $("girisMesaj").textContent = "Giriş başarılı. Not: özet kartı için bir kez ADMIN hesabıyla bu sayfaya girilmesi gerekiyor (kurulum).";
+      });
+    }
+    var z = adminIstek("GET", "/api/collections/tagler").then(function (c) {
+      var var_ = (c.fields || []).some(function (f) { return f.name === "qr_token"; });
+      var fields = var_ ? c.fields : c.fields.concat([{ name: "qr_token", type: "text", required: false, hidden: false, min: 0, max: 64, pattern: "^[a-z0-9]*$", autogeneratePattern: "[a-z0-9]{20}" }]);
+      if (var_ && c.listRule === KURAL.tagler && c.viewRule === KURAL.tagler) return;
+      return adminIstek("PATCH", "/api/collections/tagler", { fields: fields, listRule: KURAL.tagler, viewRule: KURAL.tagler });
+    });
+    ["sicaklik_olcumleri", "motor_degisim", "uniteler"].forEach(function (k) {
+      z = z.then(function () {
+        return adminIstek("GET", "/api/collections/" + k).then(function (c) {
+          if (c.listRule === KURAL[k] && c.viewRule === KURAL[k]) return;
+          return adminIstek("PATCH", "/api/collections/" + k, { listRule: KURAL[k], viewRule: KURAL[k] });
+        });
+      });
+    });
+    return z.then(function () { hazir = true; $("girisMesaj").textContent = "Giriş başarılı (admin). Özet kartı ayarları hazır."; });
+  }
+  function rastgele() {
+    var a = new Uint8Array(20), c = "abcdefghijklmnopqrstuvwxyz0123456789", s = "";
+    crypto.getRandomValues(a); for (var i = 0; i < a.length; i++) s += c[a[i] % 36]; return s;
+  }
+  $("mod").addEventListener("change", function () { $("uygKutu").classList.toggle("gizli", $("mod").value !== "uygulama"); });
+
   function tagYukle() {
     var u = uniteler[+$("unite").value]; depo("termal_qr_unite", u.id);
     $("tagler").innerHTML = '<span class="not">Yükleniyor…</span>';
-    return tumu("tagler", "&sort=sira,ad&fields=id,ad,sira&filter=" + encodeURIComponent("unite='" + u.id + "'")).then(function (l) {
+    return tumu("tagler", "&sort=sira,ad&fields=id,ad,sira,qr_token&filter=" + encodeURIComponent("unite='" + u.id + "'")).then(function (l) {
       tagler = l;
       $("tagler").innerHTML = l.length ? l.map(function (t, i) {
         return '<label><input type="checkbox" class="sec" data-i="' + i + '" checked>' + esc(t.ad) + "</label>";
@@ -2443,26 +2494,43 @@ var qrcode = function() {
   $("unite").addEventListener("change", function () { tagYukle().catch(function (e) { msg(e.message, true); }); });
   $("hepsi").addEventListener("change", function () { Array.prototype.forEach.call(document.querySelectorAll(".sec"), function (c) { c.checked = $("hepsi").checked; }); });
 
-  function link(uniteAd, tagAd) {
-    return $("taban").value.trim().replace(/[?#].*$/, "") + "?unite=" + encodeURIComponent(uniteAd) + "&tag=" + encodeURIComponent(tagAd);
+  function link(uniteAd, t) {
+    if ($("mod").value === "ozet") return location.origin + "/termal-tag.html?k=" + t.id + "&t=" + t.qr_token;
+    return $("taban").value.trim().replace(/[?#].*$/, "") + "?unite=" + encodeURIComponent(uniteAd) + "&tag=" + encodeURIComponent(t.ad);
   }
   function qrSvg(metin) { var q = qrcode(0, "M"); q.addData(metin, "Byte"); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
 
   $("olustur").addEventListener("click", function () {
+    var ozet = $("mod").value === "ozet";
     var taban = $("taban").value.trim();
-    if (!/^https:\/\/\S+\.html?$/i.test(taban.replace(/[?#].*$/, ""))) { msg("Adres https:// ile başlayıp .html ile bitmeli.", true); return; }
-    depo("termal_qr_taban", taban);
+    if (!ozet && !/^https:\/\/\S+\.html?$/i.test(taban.replace(/[?#].*$/, ""))) { msg("Adres https:// ile başlayıp .html ile bitmeli.", true); return; }
+    if (!ozet) depo("termal_qr_taban", taban);
+    if (ozet && !/\.ts\.net$/.test(location.hostname)) { msg("Özet kartı için bu sayfayı https://…ts.net adresinden açın (QR dışarıdan açılabilsin).", true); return; }
+    if (ozet && !hazir) { msg("Özet kartı için önce bir kez ADMIN hesabıyla giriş yapın.", true); return; }
     var u = uniteler[+$("unite").value];
     var secili = Array.prototype.filter.call(document.querySelectorAll(".sec"), function (c) { return c.checked; }).map(function (c) { return tagler[+c.dataset.i]; });
     if (!secili.length) { msg("En az bir tag seçin.", true); return; }
+    var eksik = ozet ? secili.filter(function (t) { return !t.qr_token; }) : [];
+    msg(eksik.length ? eksik.length + " taga anahtar atanıyor…" : "Hazırlanıyor…");
+    var z = Promise.resolve();
+    eksik.forEach(function (t) {
+      z = z.then(function () {
+        var yeni = rastgele();
+        return fetch("/api/collections/tagler/records/" + t.id, { method: "PATCH", headers: { Authorization: token, "Content-Type": "application/json" }, body: JSON.stringify({ qr_token: yeni }) })
+          .then(function (r) { if (!r.ok) throw new Error("Anahtar atanamadı: " + t.ad + " (HTTP " + r.status + ")"); t.qr_token = yeni; });
+      });
+    });
+    z.then(function () { etiketCiz(u, secili); }).catch(function (e) { msg(e.message, true); });
+  });
+  function etiketCiz(u, secili) {
     var alt = $("yazi").value.trim();
     $("sayfa").className = "boy-" + $("boy").value;
     $("sayfa").innerHTML = secili.map(function (t) {
-      return '<div class="etiket"><div class="qr">' + qrSvg(link(u.ad, t.ad)) + '</div><div class="kod">' + esc(t.ad) + '</div><div class="ad">' + esc(u.ad) + "</div>" +
+      return '<div class="etiket"><div class="qr">' + qrSvg(link(u.ad, t)) + '</div><div class="kod">' + esc(t.ad) + '</div><div class="ad">' + esc(u.ad) + "</div>" +
         (alt ? '<div class="yazi">' + esc(alt) + "</div>" : "") + "</div>";
     }).join("");
     msg(secili.length + " etiket hazır. Basmadan önce birini telefonla okutup deneyin.");
-  });
+  }
   $("yazdir").addEventListener("click", function () { if (!$("sayfa").children.length) { msg("Önce etiketleri oluşturun.", true); return; } window.print(); });
 })();
 </script>

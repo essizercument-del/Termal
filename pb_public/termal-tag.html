@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Motor Sıcaklık Kartı</title>
+<style>
+  :root{--bg:#f2f4f7;--card:#fff;--ink:#15202b;--muted:#5b6775;--line:#e1e5ea;--brand:#0f3d5e;
+    --ok:#1d7a46;--okbg:#e6f4ec;--warn:#9a6200;--warnbg:#fff4dc;--bad:#b3261e;--badbg:#fde8e6;--chip:#eef2f6}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  header{background:var(--brand);color:#fff;padding:18px 16px 22px}
+  header .ust{font-size:13px;letter-spacing:.06em;opacity:.8;text-transform:uppercase}
+  header h1{margin:4px 0 0;font-size:24px;line-height:1.2}
+  main{max-width:720px;margin:-12px auto 0;padding:0 12px 28px}
+  .card{background:var(--card);border-radius:12px;padding:14px 16px;margin-bottom:12px;box-shadow:0 1px 2px rgba(16,24,40,.06)}
+  .card h2{font-size:13px;margin:0 0 10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+  .durum{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:14px 16px;margin-bottom:12px}
+  .durum.ok{background:var(--okbg);color:var(--ok)} .durum.warn{background:var(--warnbg);color:var(--warn)}
+  .durum.bad{background:var(--badbg);color:var(--bad)} .durum.none{background:var(--chip);color:var(--muted)}
+  .durum b{display:block;font-size:17px} .durum span{font-size:14px;color:var(--ink);opacity:.85}
+  .dot{width:12px;height:12px;border-radius:50%;background:currentColor;margin-top:6px;flex:none}
+  .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .kpi div{background:var(--chip);border-radius:10px;padding:10px;text-align:center}
+  .kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+  .kpi small{color:var(--muted);font-size:12px}
+  svg{display:block;width:100%;height:auto}
+  .lejant{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
+  .lejant i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:4px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:7px 4px;border-bottom:1px solid #eef0f3;vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  td.s{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  td .not{color:var(--muted);font-size:12px}
+  .rk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
+  .md{background:var(--chip);border-left:3px solid var(--brand);padding:6px 8px;border-radius:4px;font-size:13px;margin-bottom:6px}
+  .btn{display:block;text-align:center;background:var(--brand);color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:12px;margin-top:4px}
+  .bos,.hata{text-align:center;color:var(--muted);padding:28px 12px}
+  .hata b{display:block;color:var(--bad);font-size:18px;margin-bottom:6px}
+  footer{text-align:center;color:var(--muted);font-size:12px;padding:4px 0 24px}
+</style>
+</head>
+<body>
+<header><div class="ust" id="hUnite">Termal Takip</div><h1 id="hTag">Yükleniyor…</h1></header>
+<main id="main"><div class="card bos">Bilgiler alınıyor…</div></main>
+<footer>Salt okunur özet · Ölçümler Termal Takip uygulamasından girilir</footer>
+
+<script>
+(function () {
+  "use strict";
+  // Termal Takip uygulamasinin adresi ("Termal Takip'te ac" butonu icin)
+  var UYGULAMA = "https://essizercument-del.github.io/Termal/sicaklikv9.html";
+  var p = new URLSearchParams(location.search);
+  var id = (p.get("k") || "").trim(), token = (p.get("t") || "").trim().toLowerCase();
+  var main = document.getElementById("main");
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function tarih(v) { var d = new Date(String(v || "").replace(" ", "T")); return isNaN(d) ? null : d; }
+  function tYaz(d, saat) {
+    if (!d) return "";
+    var s = d.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" });
+    return saat ? s + " " + d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : s;
+  }
+  function n1(x) { return (Math.round(x * 10) / 10).toLocaleString("tr-TR"); }
+  function hata(b, d) { document.getElementById("hTag").textContent = "Kart açılamadı"; main.innerHTML = '<div class="card hata"><b>' + esc(b) + "</b>" + esc(d) + "</div>"; }
+  function api(path) {
+    return fetch(path, { headers: { "X-QR-Token": token }, cache: "no-store" }).then(function (r) {
+      if (!r.ok) { var e = new Error("HTTP " + r.status); e.status = r.status; throw e; } return r.json();
+    });
+  }
+  if (!/^[a-z0-9]{15}$/.test(id) || !/^[a-z0-9]{16,64}$/.test(token)) { hata("Geçersiz QR kodu", "Etiketteki QR kodu eksik ya da hatalı."); return; }
+
+  Promise.all([
+    api("/api/collections/tagler/records/" + id + "?expand=unite"),
+    api("/api/collections/sicaklik_olcumleri/records?perPage=200&skipTotal=1&sort=-olcum_tarihi&filter=" + encodeURIComponent("tag='" + id + "'")),
+    api("/api/collections/motor_degisim/records?perPage=50&skipTotal=1&sort=-tarih&filter=" + encodeURIComponent("tag='" + id + "'"))
+  ]).then(function (r) { ciz(r[0], r[1].items || [], r[2].items || []); })
+    .catch(function (e) {
+      if (e.status === 404 || e.status === 403) hata("Kayıt bulunamadı", "Bu QR koduna ait tag bulunamadı ya da etiket artık geçerli değil.");
+      else hata("Bağlantı hatası", "Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin. (" + e.message + ")");
+    });
+
+  function ciz(tag, olc, md) {
+    var zt = function (v) { var d = tarih(v); return d ? d.getTime() : 0; };
+    olc.sort(function (a, b) { return zt(b.olcum_tarihi) - zt(a.olcum_tarihi); });
+    md.sort(function (a, b) { return zt(b.tarih) - zt(a.tarih); });
+    var uniteAd = tag.expand && tag.expand.unite ? tag.expand.unite.ad : "";
+    document.title = tag.ad + " – Sıcaklık Kartı";
+    document.getElementById("hTag").textContent = tag.ad;
+    document.getElementById("hUnite").textContent = uniteAd || "Termal Takip";
+    var sari = tag.sari_limit || 75, kirmizi = tag.kirmizi_limit || 80;
+    var html = "", son = olc[0];
+
+    // Durum
+    if (!son) html += '<div class="durum none"><div class="dot"></div><div><b>Henüz ölçüm yok</b></div></div>';
+    else {
+      var s = son.sicaklik, sinif = s >= kirmizi ? "bad" : s >= sari ? "warn" : "ok";
+      var baslik = sinif === "bad" ? "Kritik: kırmızı limitin üstünde" : sinif === "warn" ? "Dikkat: sarı limitin üstünde" : "Normal";
+      html += '<div class="durum ' + sinif + '"><div class="dot"></div><div><b>' + baslik + "</b><span>Son ölçüm " + esc(tYaz(tarih(son.olcum_tarihi), true)) +
+        " · Limitler: sarı " + n1(sari) + "°C, kırmızı " + n1(kirmizi) + "°C</span></div></div>";
+      var dt = son.ortam ? son.sicaklik - son.ortam : null;
+      html += '<section class="card"><div class="kpi"><div><b>' + n1(son.sicaklik) + '°C</b><small>Motor</small></div><div><b>' +
+        (son.ortam ? n1(son.ortam) + "°C" : "–") + '</b><small>Ortam</small></div><div><b>' + (dt !== null ? n1(dt) + " K" : "–") + "</b><small>ΔT</small></div></div></section>";
+    }
+
+    // Grafik (eskiden yeniye son 30 ölcum)
+    var g = olc.slice(0, 30).reverse();
+    if (g.length >= 2) html += '<section class="card"><h2>Son ' + g.length + " ölçüm</h2>" + grafik(g, sari, kirmizi) +
+      '<div class="lejant"><span><i style="background:#0f3d5e"></i>Motor</span><span><i style="background:#7aa7c7"></i>Ortam</span><span><i style="background:#e0a100"></i>Sarı</span><span><i style="background:#d33"></i>Kırmızı</span></div></section>';
+
+    // Motor degisimleri
+    if (md.length) html += '<section class="card"><h2>Motor değişimleri</h2>' + md.map(function (e) {
+      return '<div class="md"><b>' + esc(tYaz(tarih(e.tarih), false)) + "</b>" + (e.aciklama ? " · " + esc(e.aciklama) : "") + "</div>";
+    }).join("") + "</section>";
+
+    // Gecmis tablo
+    html += '<section class="card"><h2>Geçmiş ölçümler (' + olc.length + (olc.length === 200 ? "+" : "") + ")</h2>";
+    if (!olc.length) html += '<div class="bos">Kayıt yok.</div>';
+    else html += "<table><thead><tr><th>Tarih</th><th>Motor</th><th>Ortam</th><th>ΔT</th></tr></thead><tbody>" + olc.slice(0, 50).map(function (m) {
+      var renk = m.sicaklik >= kirmizi ? "#d33" : m.sicaklik >= sari ? "#e0a100" : "#2e9d5b";
+      var d = m.ortam ? m.sicaklik - m.ortam : null;
+      return "<tr><td>" + esc(tYaz(tarih(m.olcum_tarihi), true)) + (m.aciklama ? '<br><span class="not">' + esc(m.aciklama) + "</span>" : "") +
+        '</td><td class="s"><span class="rk" style="background:' + renk + '"></span>' + n1(m.sicaklik) + '</td><td class="s">' + (m.ortam ? n1(m.ortam) : "–") +
+        '</td><td class="s">' + (d !== null ? n1(d) : "–") + "</td></tr>";
+    }).join("") + "</tbody></table>" + (olc.length > 50 ? '<div class="bos" style="padding:10px">Son 50 ölçüm gösteriliyor.</div>' : "");
+    html += "</section>";
+
+    html += '<a class="btn" href="' + UYGULAMA + "?unite=" + encodeURIComponent(uniteAd) + "&tag=" + encodeURIComponent(tag.ad) + '">Termal Takip\'te aç (ölçüm gir)</a>';
+    main.innerHTML = html;
+  }
+
+  function grafik(g, sari, kirmizi) {
+    var W = 680, H = 220, L = 36, R = 8, T = 10, B = 26;
+    var vals = [sari, kirmizi];
+    g.forEach(function (m) { vals.push(m.sicaklik); if (m.ortam) vals.push(m.ortam); });
+    var mn = Math.floor(Math.min.apply(null, vals) - 3), mx = Math.ceil(Math.max.apply(null, vals) + 3);
+    var x = function (i) { return L + (W - L - R) * (g.length === 1 ? 0.5 : i / (g.length - 1)); };
+    var y = function (v) { return T + (H - T - B) * (1 - (v - mn) / (mx - mn)); };
+    var s = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Sıcaklık grafiği">';
+    var adim = Math.max(1, Math.ceil((mx - mn) / 5));
+    for (var v = Math.ceil(mn / adim) * adim; v <= mx; v += adim)
+      s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#eef0f3"/><text x="' + (L - 6) + '" y="' + (y(v) + 4) + '" font-size="11" fill="#5b6775" text-anchor="end">' + v + "</text>";
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(sari) + '" y2="' + y(sari) + '" stroke="#e0a100" stroke-dasharray="5 4"/>';
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(kirmizi) + '" y2="' + y(kirmizi) + '" stroke="#d33" stroke-dasharray="5 4"/>';
+    var amb = g.map(function (m, i) { return m.ortam ? x(i) + "," + y(m.ortam) : null; }).filter(Boolean);
+    if (amb.length >= 2) s += '<polyline fill="none" stroke="#7aa7c7" stroke-width="2" points="' + amb.join(" ") + '"/>';
+    s += '<polyline fill="none" stroke="#0f3d5e" stroke-width="2.5" points="' + g.map(function (m, i) { return x(i) + "," + y(m.sicaklik); }).join(" ") + '"/>';
+    g.forEach(function (m, i) { s += '<circle cx="' + x(i) + '" cy="' + y(m.sicaklik) + '" r="3" fill="#0f3d5e"/>'; });
+    var ilk = tarih(g[0].olcum_tarihi), sonT = tarih(g[g.length - 1].olcum_tarihi);
+    s += '<text x="' + L + '" y="' + (H - 6) + '" font-size="11" fill="#5b6775">' + tYaz(ilk) + "</text>";
+    s += '<text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="11" fill="#5b6775" text-anchor="end">' + tYaz(sonT) + "</text>";
+    return s + "</svg>";
+  }
+})();
+</script>
+</body>
+</html>
