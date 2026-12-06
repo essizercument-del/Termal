@@ -118,6 +118,7 @@ textarea.fi{min-height:78px;resize:vertical}
 // ═══════════════ AYAR / OTURUM ═══════════════
 // Termal Takip ile ayni adreste (github.io/Termal) calistigi icin onun PocketBase oturumu da kullanilabilir.
 var PB_VARSAYILAN = 'https://kestirim-bakim.crane-tarpon.ts.net';
+var TERMAL_URL = 'https://essizercument-del.github.io/Termal/sicaklikv9.html';
 function ls(k, v){ try{ if(v===undefined) return localStorage.getItem(k); if(v===null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){ return null; } }
 function pbUrl(){ return (ls('bakim_pb_url')||ls('termal_pb_url')||PB_VARSAYILAN).replace(/\/+$/,''); }
 function token(){ return ls('bakim_pb_token')||''; }
@@ -417,7 +418,11 @@ function girisYap(){
   if(!/^https:\/\//.test(url)){ tost('Adres https:// ile başlamalı','hata'); return; }
   ls('bakim_pb_url', url); $('gBtn').disabled=true;
   api('POST','/api/collections/users/auth-with-password',{ identity:deger('gMail'), password:$('gSifre').value })
-    .then(function(j){ ls('bakim_pb_token', j.token); tost('Giriş tamam','iyi'); git('kmpListe',{},false,true); })
+    .then(function(j){
+      ls('bakim_pb_token', j.token); tost('Giriş tamam','iyi');
+      var h=null; try{ h=JSON.parse(ls('bakim_hedef')||'null'); }catch(e){} ls('bakim_hedef',null);
+      if(h) hedefeGit(h); else git('kmpListe',{},false,true);
+    })
     .catch(function(e){ $('gBtn').disabled=false; tost('Giriş başarısız: '+e.message,'hata'); });
 }
 GORUNUMLER.ayar=function(){
@@ -432,6 +437,16 @@ GORUNUMLER.ayar=function(){
     girdi('kMail','Admin e-posta','','email',' autocomplete="off"')+girdi('kSifre','Admin şifre','','password',' autocomplete="off"')+
     '<button class="btn btn-p btn-t" id="kBtn" onclick="kurulumYap()">Kurulumu çalıştır</button><div class="log" id="kLog" style="display:none"></div></div>');
 };
+// QR'dan gelen cihazi ac (tag id'si ya da kompresor kodu)
+function hedefeGit(h){
+  if(h.tag && /^[a-z0-9]{15}$/.test(h.tag)){ git('uniteListe',{},false,true); git('tagDetay',{ id:h.tag }); return; }
+  if(h.kmp){
+    git('kmpListe',{},false,true);
+    tumu('kompresorler','kod='+q(h.kmp),'','id').then(function(l){
+      if(l[0]) git('kmpDetay',{ id:l[0].id }); else tost(h.kmp+' bulunamadı','hata');
+    }).catch(hataGoster);
+  }
+}
 function cikisYap(){ ls('bakim_pb_token',null); git('giris',{},false,true); }
 
 // ═══════════════ KURULUM (admin) ═══════════════
@@ -497,6 +512,14 @@ function kurulumYap(){
       createRule:AUTH, updateRule:AUTH, deleteRule:AUTH });
   }).then(function(){
     return kuralDuzelt('users',{ createRule:null });
+  }).then(function(){
+    // Motor kartinda (termal-tag.html) bakim gecmisi gorunsun: tagin QR anahtariyla salt okuma
+    return getir('tagler').then(function(c){
+      var var_=(c.fields||[]).some(function(f){ return f.name==='qr_token'; });
+      if(!var_){ yazLog('! tagler\'de qr_token yok: motor kartında bakım geçmişi görünmez (önce termal-tag-qr.html\'e admin ile girin)'); return; }
+      var r=AUTH+' || (tag.qr_token != "" && tag.qr_token = @request.headers.x_qr_token)';
+      return kuralDuzelt('motor_bakim',{ listRule:r, viewRule:r });
+    });
   }).then(function(){
     KURULUM_TAMAM=true; yazLog('\nKurulum tamam. Kompresör / Motor sekmelerinden kayıt girebilirsin.'); tost('Kurulum tamam','iyi');
   }).catch(function(e){ yazLog('✗ Hata: '+e.message); tost(e.message,'hata'); })
@@ -605,6 +628,7 @@ GORUNUMLER.kmpDetay=function(p){
     h+='<div class="sekmeler">'+[['bakim','Bakım ('+KMP.bakim.length+')'],['olcum','Ölçüm ('+KMP.olcum.length+')'],['not','Arıza/Not'+(acikSay?' ('+acikSay+' açık)':' ('+KMP.notlar.length+')')]].map(function(s){
       return '<button class="'+(s[0]===sekme?'aktif':'')+'" onclick="sekmeDegis(\''+s[0]+'\')">'+esc(s[1])+'</button>'; }).join('')+'</div>';
     h+='<div id="sekmeIcerik">'+(sekme==='olcum'?olcumSekme():sekme==='not'?notSekme():bakimSekme())+'</div>';
+    if(k.qr_token) h+='<a class="ipucu" style="display:block;text-align:center;color:var(--mid)" target="_blank" rel="noopener" href="'+pbUrl()+'/kompresor.html?k='+encodeURIComponent(k.kod)+'&t='+encodeURIComponent(k.qr_token)+'&kart=1">Herkesin gördüğü kartı aç &#8599;</a>';
     yaz(h);
   }).catch(function(e){ hataGoster(e); yaz('<div class="kart bos">Kompresör açılamadı.<br>'+esc(e.message)+'</div>'); });
 };
@@ -803,7 +827,9 @@ function tagSuz(s){ s=s.trim().toLocaleLowerCase('tr-TR'); Array.prototype.forEa
 
 var TAG=null; // { t, unite, kayitlar, sicaklik }
 GORUNUMLER.tagDetay=function(p){
-  api('GET','/api/collections/tagler/records/'+p.id).then(function(t){
+  // QR'dan gelince unite adi bilinmez: tagla birlikte uniteyi de getir
+  api('GET','/api/collections/tagler/records/'+p.id+'?expand=unite').then(function(t){
+    if(!p.unite) p.unite=(t.expand&&t.expand.unite&&t.expand.unite.ad)||'';
     return Promise.all([
       tumu('motor_bakim','tag='+q(t.id)+' || (tag=\'\' && unite_ad='+q(p.unite)+' && tag_ad='+q(t.ad)+')','-tarih,-created')
         .catch(function(e){ if(e.status===404){ KURULUM_TAMAM=false; return []; } throw e; }),
@@ -821,6 +847,7 @@ GORUNUMLER.tagDetay=function(p){
       (sonYag?'<dt>Son yağlama</dt><dd>'+esc(tarihYaz(sonYag.tarih))+(dolu(sonYag.miktar_gr)?' · '+sayiYaz(sonYag.miktar_gr)+' gr':'')+'</dd>':'')+
       (sonraki?'<dt>Planlı iş</dt><dd style="color:'+(gunFark(sonraki)<0?'var(--red)':gunFark(sonraki)<=14?'var(--yellow)':'var(--text)')+'">'+esc(tarihYaz(sonraki))+'</dd>':'')+'</dl></div>';
     var kapali=KURULUM_TAMAM===false?' disabled':'';
+    h+='<a class="btn btn-g btn-t" style="margin-bottom:8px;text-decoration:none;color:var(--accent);border-color:var(--accent)" href="'+TERMAL_URL+'?unite='+encodeURIComponent(p.unite)+'&tag='+encodeURIComponent(t.ad)+'">&#127777;&#xFE0E; Sıcaklık ölçümü gir (Termal Takip)</a>';
     h+='<div class="satir-btn"><button class="btn btn-p"'+kapali+' onclick="motorForm()">+ Bakım</button><button class="btn btn-p"'+kapali+' onclick="motorForm(null,\'Yağlama\')">+ Yağlama</button><button class="btn btn-p"'+kapali+' onclick="motorForm(null,\'Motor değişimi\')">+ Motor değişti</button></div>';
     h+='<div class="kart"><div class="kh">Bakım geçmişi ('+d.kayitlar.length+')</div>'+(d.kayitlar.length?d.kayitlar.map(function(r){
       var deg=r.tur==='Motor değişimi';
@@ -829,6 +856,7 @@ GORUNUMLER.tagDetay=function(p){
         (r.aciklama?'<div class="metin">'+esc(r.aciklama)+'</div>':'')+(r.sonraki_tarih?'<div class="meta">Sonraki: '+esc(tarihYaz(r.sonraki_tarih))+'</div>':'')+dosyaHtml(r)+
         '<div class="islem"><button class="btn btn-g btn-k" onclick="motorForm(\''+r.id+'\')">Düzenle</button><button class="btn btn-d btn-k" onclick="silOnay(\''+esc(tarihYaz(r.tarih)+' '+r.tur)+' kaydı\',\'kayitSil(\\\'motor_bakim\\\',\\\''+r.id+'\\\')\')">Sil</button></div></div>';
     }).join(''):'<div class="bos">Kayıt yok.</div>')+'</div>';
+    if(t.qr_token) h+='<a class="ipucu" style="display:block;text-align:center;color:var(--mid)" target="_blank" rel="noopener" href="'+pbUrl()+'/termal-tag.html?k='+t.id+'&t='+encodeURIComponent(t.qr_token)+'&kart=1">Herkesin gördüğü kartı aç &#8599;</a>';
     yaz(h);
   }).catch(function(e){ hataGoster(e); yaz('<div class="kart bos">Tag açılamadı.<br>'+esc(e.message)+'</div>'); });
 };
@@ -857,8 +885,16 @@ function motorKaydet(id){
 (function(){
   // Termal Takip'te PocketBase'e giris yapildiysa ayni oturumu kullan
   if(!token() && ls('termal_pb_token')){ ls('bakim_pb_token', ls('termal_pb_token')); }
-  var ilk={ v:token()?'kmpListe':'giris', p:{} };
+  var prm=new URLSearchParams(location.search), hs=new URLSearchParams(location.hash.slice(1));
+  if(hs.get('t') && !token()) ls('bakim_pb_token', hs.get('t')); // QR kartindan yapilan giris (tek seferlik)
+  var hedefKmp=prm.get('kmp'), hedefTag=prm.get('tag');
+  if(prm.toString()||location.hash) history.replaceState(null,'',location.pathname); // adres cubugu temiz kalsin
+  var ilk={ v:token()?(hedefTag?'uniteListe':'kmpListe'):'giris', p:{} };
   history.replaceState(ilk,''); ciz(ilk);
+  if(hedefTag||hedefKmp){
+    var h={ tag:hedefTag||'', kmp:hedefKmp||'' };
+    if(token()) hedefeGit(h); else ls('bakim_hedef', JSON.stringify(h)); // girişten sonra açılır
+  }
   kuyrukRozet();
   // Bekleyen kayitlari internet gelince gonder
   window.addEventListener('online', function(){ setTimeout(kuyrukGonder, 1500); });
