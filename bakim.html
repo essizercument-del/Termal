@@ -95,13 +95,16 @@ textarea.fi{min-height:78px;resize:vertical}
 .m-islem{display:flex;gap:8px;margin-top:14px}
 .m-islem .btn{flex:1}
 #tost{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:90;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:10px 14px;font-size:12px;display:none;max-width:92vw}
+#kuyrukBtn{display:none;background:rgba(255,184,0,.12);border:1px solid rgba(255,184,0,.5);color:var(--yellow);border-radius:4px;font:600 11px var(--mono);padding:5px 8px;cursor:pointer;white-space:nowrap}
+.cevrimdisi{background:rgba(74,96,128,.15);border:1px solid var(--border);color:var(--mid);border-radius:8px;padding:9px 11px;margin-bottom:10px;font-size:11px;line-height:1.6}
+#tost.uyar{border-color:var(--yellow);color:var(--yellow)}
 #tost.hata{border-color:var(--red);color:var(--red)}#tost.iyi{border-color:var(--green);color:var(--green)}
 .log{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:9px;font-size:11px;line-height:1.7;white-space:pre-wrap;margin-top:10px;max-height:300px;overflow:auto}
 .ara{margin-bottom:10px}
 </style>
 </head>
 <body>
-<div id="ust"><button id="geri" onclick="history.back()">&#8592; Geri</button><div id="baslik">Bakım Takip</div><button id="ayarBtn" title="Ayarlar" onclick="git('ayar')">&#9881;</button></div>
+<div id="ust"><button id="geri" onclick="history.back()">&#8592; Geri</button><div id="baslik">Bakım Takip</div><button id="kuyrukBtn" onclick="kuyrukGoster()"></button><button id="ayarBtn" title="Ayarlar" onclick="git('ayar')">&#9881;</button></div>
 <div id="icerik"></div>
 <nav id="alt">
   <button id="nKmp" onclick="git('kmpListe',{},true,true)"><b>&#9881;&#xFE0E;</b>KOMPRESÖR</button>
@@ -156,22 +159,156 @@ function modalAc(html){ $('modal').innerHTML=html; $('perde').classList.add('aci
 function modalKapat(){ $('perde').classList.remove('acik'); $('modal').innerHTML=''; }
 
 // ═══════════════ POCKETBASE ═══════════════
+// Zayif cekimde istek takilip kalmasin: sure dolunca "baglanti yok" sayilir.
 function api(method, path, body, ozelToken){
   var opt={ method:method, headers:{} }, t=ozelToken||token();
   if(t) opt.headers.Authorization=t;
   if(body instanceof FormData) opt.body=body;
   else if(body!==undefined){ opt.headers['Content-Type']='application/json'; opt.body=JSON.stringify(body); }
+  var ac=window.AbortController?new AbortController():null, sure=null;
+  if(ac){ opt.signal=ac.signal; sure=setTimeout(function(){ ac.abort(); }, method==='GET'?15000:(body instanceof FormData?90000:25000)); }
+  var anahtar=pbUrl()+path, onbellekli=method==='GET' && !ozelToken;
   return fetch(pbUrl()+path, opt).then(function(r){
+    clearTimeout(sure);
     return r.text().then(function(txt){
       var j=null; try{ j=txt?JSON.parse(txt):null; }catch(e){}
       if(!r.ok){
         var m=(j&&j.message)||('HTTP '+r.status);
         if(j&&j.data&&Object.keys(j.data).length) m+=' — '+Object.keys(j.data).map(function(k){ return k+': '+((j.data[k]&&j.data[k].message)||''); }).join(', ');
-        var e=new Error(m); e.status=r.status; throw e;
+        var e=new Error(m); e.status=r.status; e.data=(j&&j.data)||{}; throw e;
       }
+      if(onbellekli) idb('onbellek','readwrite',function(s){ s.put(j, anahtar); }).catch(function(){});
       return j;
     });
-  }, function(){ var e=new Error('Sunucuya ulaşılamadı (internet / Tailscale bağlantısını kontrol edin)'); e.status=0; throw e; });
+  }, function(){
+    clearTimeout(sure);
+    var e=new Error('Sunucuya ulaşılamadı (internet / Tailscale bağlantısı yok)'); e.status=0;
+    if(!onbellekli) throw e;
+    // Cevrimdisi: bu sayfanin son basarili yuklenen halini goster
+    return idb('onbellek','readonly',function(s){ return s.get(anahtar); }).then(function(v){
+      if(v===undefined) throw e;
+      CEVRIMDISI=true; return v;
+    }, function(){ throw e; });
+  });
+}
+
+// ═══════════════ CEVRIMDISI: ONBELLEK + BEKLEYEN KAYIT KUYRUGU (IndexedDB) ═══════════════
+var CEVRIMDISI=false, IDB=null, KUYRUK_CALISIYOR=false;
+function veritabani(){
+  if(IDB) return IDB;
+  IDB=new Promise(function(ok,no){
+    var r=indexedDB.open('bakim-takip',1);
+    r.onupgradeneeded=function(){ var d=r.result; d.createObjectStore('kuyruk',{ keyPath:'qid', autoIncrement:true }); d.createObjectStore('onbellek'); };
+    r.onsuccess=function(){ ok(r.result); }; r.onerror=function(){ IDB=null; no(r.error); };
+  });
+  return IDB;
+}
+function idb(depo, mod, fn){
+  return veritabani().then(function(d){ return new Promise(function(ok,no){
+    var tx=d.transaction(depo,mod), istek=fn(tx.objectStore(depo));
+    tx.oncomplete=function(){ ok(istek&&'result' in istek?istek.result:undefined); };
+    tx.onerror=function(){ no(tx.error); }; tx.onabort=function(){ no(tx.error); };
+  }); });
+}
+function yeniId(){ var a='abcdefghijklmnopqrstuvwxyz0123456789', s=''; var r=crypto.getRandomValues(new Uint8Array(15)); for(var i=0;i<15;i++) s+=a[r[i]%36]; return s; }
+function govde(is){
+  var fd=new FormData();
+  Object.keys(is.alanlar).forEach(function(k){
+    var v=is.alanlar[k];
+    if(Array.isArray(v)){ if(!v.length) fd.append(k,''); v.forEach(function(x){ fd.append(k,x); }); }
+    else fd.append(k, v==null?'':v);
+  });
+  (is.silinecek||[]).forEach(function(n){ fd.append('dosyalar-', n); });
+  (is.dosyalar||[]).forEach(function(f){ fd.append('dosyalar+', f, f.name); });
+  return fd;
+}
+function gonder(is){
+  var yol='/api/collections/'+is.coll+'/records'+(is.id?'/'+is.id:'');
+  return api(is.id?'PATCH':'POST', yol, govde(is)).catch(function(e){
+    // Yeni kayit daha once ulasmis ama cevabi kaybolmussa: ayni kimlik zaten var -> gonderilmis say
+    if(!is.id && e.status===400 && e.data && e.data.id) return { id:is.alanlar.id, zatenVar:true };
+    throw e;
+  });
+}
+// Formlarin tek kayit yolu: once gondermeyi dener, internet yoksa telefonda kuyruğa alir.
+function kayitYaz(coll, id, alanlar, dosyaInputId, silinecek, ozet){
+  var inp=dosyaInputId&&$(dosyaInputId), dosyalar=inp?Array.prototype.slice.call(inp.files):[];
+  if(!id) alanlar.id=yeniId(); // kimlik cihazda uretilir: tekrar gonderimde cift kayit olmaz
+  return Promise.all(dosyalar.map(resimKucult)).then(function(l){
+    var is={ coll:coll, id:id||'', alanlar:alanlar, dosyalar:l, silinecek:silinecek||[], ozet:ozet, zaman:Date.now() };
+    // Once bekleyenleri gondermeyi dene; hala bekleyen varsa yenisini sona ekle (sira bozulmasin)
+    return bekleyenVarMi().then(function(v){ return v ? kuyrukGonder().then(bekleyenVarMi) : false; }).then(function(var_){
+      if(var_) return kuyrugaEkle(is);
+      return gonder(is).then(function(r){ return { id:r.id, kuyrukta:false }; }, function(e){ if(e.status===0) return kuyrugaEkle(is); throw e; });
+    });
+  });
+}
+function kuyrugaEkle(is){
+  return idb('kuyruk','readwrite',function(s){ return s.add(is); }).then(function(){
+    kuyrukRozet(); return { id:is.id||is.alanlar.id, kuyrukta:true };
+  }, function(e){ var h=new Error('Kayıt telefonda saklanamadı: '+(e&&e.message||e)); h.status=-1; throw h; });
+}
+function bekleyenler(){ return idb('kuyruk','readonly',function(s){ return s.getAll(); }).then(function(l){ return l||[]; }).catch(function(){ return []; }); }
+function bekleyenVarMi(){ return bekleyenler().then(function(l){ return l.length>0; }); }
+function kuyrukRozet(){
+  bekleyenler().then(function(l){
+    var b=$('kuyrukBtn'), hatali=l.filter(function(x){ return x.hata; }).length;
+    b.style.display=l.length?'inline-block':'none';
+    b.textContent=(hatali?'⚠ ':'⏳ ')+l.length+' bekliyor';
+    b.style.color=hatali?'var(--red)':''; b.style.borderColor=hatali?'var(--red)':'';
+  });
+}
+function kuyrukGonder(elle){
+  if(KUYRUK_CALISIYOR || !token()) return Promise.resolve();
+  KUYRUK_CALISIYOR=true;
+  var gonderilen=0, durdu=null;
+  return bekleyenler().then(function(l){
+    l.sort(function(a,b){ return a.qid-b.qid; });
+    var z=Promise.resolve();
+    l.forEach(function(is){
+      z=z.then(function(){
+        if(durdu || (is.hata && !elle)) return;
+        return gonder(is).then(function(){
+          gonderilen++; return idb('kuyruk','readwrite',function(s){ s.delete(is.qid); });
+        }, function(e){
+          if(e.status===0){ durdu='baglanti'; return; }
+          if(e.status===401||e.status===403){ durdu='oturum'; return; }
+          // Sunucu kaydi reddetti (eksik alan vb.): isaretle, digerlerine devam et
+          is.hata=e.message; return idb('kuyruk','readwrite',function(s){ s.put(is); });
+        });
+      });
+    });
+    return z;
+  }).then(function(){
+    KUYRUK_CALISIYOR=false; kuyrukRozet();
+    if(gonderilen){ tost(gonderilen+' bekleyen kayıt NAS\'a gönderildi','iyi'); if(!$('perde').classList.contains('acik')) ciz(GORUNUM); }
+    if(durdu==='oturum'){ ls('bakim_pb_token',null); tost('Bekleyen kayıtlar için tekrar giriş yapın (kayıtlar telefonda duruyor)','hata'); git('giris',{},false,true); }
+    else if(elle && durdu==='baglanti') tost('Hâlâ bağlantı yok, kayıtlar telefonda bekliyor','uyar');
+  }, function(){ KUYRUK_CALISIYOR=false; });
+}
+function kuyrukGoster(){
+  bekleyenler().then(function(l){
+    l.sort(function(a,b){ return a.qid-b.qid; });
+    modalAc('<div class="mb">Gönderilmeyi bekleyenler</div>'+
+      '<p class="ipucu" style="margin-bottom:10px">Bu kayıtlar telefonda saklı. İnternet gelince kendiliğinden gönderilir. Uygulamayı kapatsan da silinmez.</p>'+
+      (l.length?l.map(function(is){
+        var d=new Date(is.zaman);
+        return '<div class="kayit'+(is.hata?' kirmizi':'')+'"><div class="ust"><span class="tarih">'+esc(is.ozet||is.coll)+'</span>'+(is.id?'<span class="rozet">düzenleme</span>':'')+'</div>'+
+          '<div class="meta">Girildi: '+esc(d.toLocaleDateString('tr-TR')+' '+iki(d.getHours())+':'+iki(d.getMinutes()))+(is.dosyalar&&is.dosyalar.length?' · '+is.dosyalar.length+' dosya':'')+'</div>'+
+          (is.hata?'<div class="meta" style="color:var(--red)">Sunucu kabul etmedi: '+esc(is.hata)+'</div>':'')+
+          '<div class="islem"><button class="btn btn-d btn-k" onclick="kuyruktanSil('+is.qid+')">Sil</button></div></div>';
+      }).join(''):'<div class="bos">Bekleyen kayıt yok.</div>')+
+      '<div class="m-islem"><button class="btn btn-p" onclick="modalKapat();kuyrukGonder(true)">Şimdi gönder</button><button class="btn btn-g" onclick="modalKapat()">Kapat</button></div>');
+  });
+}
+function kuyruktanSil(qid){
+  if(!confirm('Bu kayıt NAS\'a hiç gönderilmeden silinecek. Emin misin?')) return;
+  idb('kuyruk','readwrite',function(s){ s.delete(qid); }).then(function(){ kuyrukRozet(); kuyrukGoster(); });
+}
+function kayitSonucu(r, mesaj){
+  modalKapat();
+  if(r.kuyrukta) tost('İnternet yok — kayıt telefonda saklandı, bağlantı gelince gönderilecek','uyar');
+  else tost(mesaj||'Kaydedildi','iyi');
 }
 function tumu(coll, filtre, sirala, alanlar){
   var out=[];
@@ -211,18 +348,6 @@ function resimKucult(f){
     img.src=u;
   });
 }
-// Form alanlarini FormData'ya cevirir (dosya alanlari dahil)
-function formVeri(alanlar, dosyaInputId, silinecekler){
-  var fd=new FormData();
-  Object.keys(alanlar).forEach(function(k){
-    var v=alanlar[k];
-    if(Array.isArray(v)){ if(!v.length) fd.append(k,''); v.forEach(function(x){ fd.append(k,x); }); }
-    else fd.append(k, v==null?'':v);
-  });
-  (silinecekler||[]).forEach(function(n){ fd.append('dosyalar-', n); });
-  var inp=dosyaInputId&&$(dosyaInputId); var dosyalar=inp?Array.prototype.slice.call(inp.files):[];
-  return Promise.all(dosyalar.map(resimKucult)).then(function(l){ l.forEach(function(f){ fd.append('dosyalar+', f, f.name); }); return fd; });
-}
 function dosyaAlani(r){
   var mevcut=(r&&Array.isArray(r.dosyalar))?r.dosyalar:[];
   return '<div class="fg"><label class="fl">Fotoğraf / servis formu (PDF)</label>'+
@@ -260,7 +385,7 @@ window.addEventListener('popstate', function(e){ if(e.state) ciz(e.state); else 
 
 function ciz(st){
   modalKapat();
-  GORUNUM=st;
+  GORUNUM=st; CEVRIMDISI=false;
   if(!token() && st.v!=='giris' && st.v!=='ayar'){ st={v:'giris',p:{}}; GORUNUM=st; }
   var kokler={ giris:1, kmpListe:1, uniteListe:1 };
   $('geri').style.display = kokler[st.v] ? 'none' : 'inline-block';
@@ -272,7 +397,7 @@ function ciz(st){
   try{ f(st.p); }catch(e){ console.error(e); $('icerik').innerHTML='<div class="kart">Hata: '+esc(e.message)+'</div>'; }
 }
 function baslik(t){ $('baslik').textContent=t; document.title=t+' · Bakım Takip'; }
-function yaz(html){ $('icerik').innerHTML=html; }
+function yaz(html){ $('icerik').innerHTML=(CEVRIMDISI?'<div class="cevrimdisi">&#9675; Bağlantı yok — son yüklenen veriler gösteriliyor. Yeni kayıt girebilirsin, internet gelince gönderilir.</div>':'')+html; }
 function kurulumUyarisi(){
   return KURULUM_TAMAM===false ? '<div class="uyari">&#9888; Yeni tablolar NAS\'ta henüz açılmamış. Bir kez <b>&#9881; Ayarlar → Kurulum</b> bölümünden admin hesabıyla kurulum yapın.</div>' : '';
 }
@@ -449,8 +574,8 @@ function kmpKaydet(id){
           konum:deger('fKonum'), bakim_periyodu_saat:Math.round(sayi(deger('fPeriyot'))||0), notlar:deger('fNot') };
   if(!id) b.kod=kod;
   kaydediliyor(true);
-  (id ? api('PATCH','/api/collections/kompresorler/records/'+id, b) : api('POST','/api/collections/kompresorler/records', b))
-    .then(function(r){ modalKapat(); tost('Kaydedildi','iyi'); if(id) ciz(GORUNUM); else git('kmpDetay',{id:r.id}); })
+  kayitYaz('kompresorler', id, b, null, [], (id?(KMP&&KMP.k.kod)||'Kompresör':kod)+' · kompresör bilgisi')
+    .then(function(r){ kayitSonucu(r); if(id) ciz(GORUNUM); else if(r.kuyrukta) git('kmpListe',{},false,true); else git('kmpDetay',{id:r.id}); })
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
 
@@ -502,7 +627,8 @@ function bakimSekme(){
 }
 function kayitBul(liste, id){ return liste.filter(function(x){ return x.id===id; })[0]; }
 function kayitSil(coll, id){
-  api('DELETE','/api/collections/'+coll+'/records/'+id).then(function(){ modalKapat(); tost('Silindi','iyi'); ciz(GORUNUM); }).catch(hataGoster);
+  api('DELETE','/api/collections/'+coll+'/records/'+id).then(function(){ modalKapat(); tost('Silindi','iyi'); ciz(GORUNUM); })
+    .catch(function(e){ if(e.status===0){ modalKapat(); tost('İnternet yokken silme yapılamaz, bağlantı gelince tekrar dene','uyar'); } else hataGoster(e); });
 }
 
 function bakimForm(id){
@@ -532,9 +658,8 @@ function bakimKaydet(id){
     yapilan_is:deger('fIs'), degisen_parcalar:Array.prototype.map.call(document.querySelectorAll('.fParca:checked'),function(c){ return c.value; }),
     sonraki_bakim_saat:sonSaat||'', sonraki_bakim_tarih:gunPb(deger('fSonTarih')), notlar:deger('fNot') };
   kaydediliyor(true);
-  formVeri(alan,'fDosya',silinecekDosyalar()).then(function(fd){
-    return id ? api('PATCH','/api/collections/bakim_kayitlari/records/'+id, fd) : api('POST','/api/collections/bakim_kayitlari/records', fd);
-  }).then(function(){ modalKapat(); tost('Bakım kaydedildi','iyi'); GORUNUM.p.sekme='bakim'; history.replaceState(GORUNUM,''); ciz(GORUNUM); })
+  kayitYaz('bakim_kayitlari', id, alan, 'fDosya', silinecekDosyalar(), KMP.k.kod+' · bakım '+deger('fTarih').split('-').reverse().join('.'))
+  .then(function(r){ kayitSonucu(r,'Bakım kaydedildi'); GORUNUM.p.sekme='bakim'; history.replaceState(GORUNUM,''); ciz(GORUNUM); })
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
 
@@ -596,8 +721,8 @@ function olcumKaydet(id){
     }
   }
   olcumKaydet._onay=false; kaydediliyor(true);
-  (id ? api('PATCH','/api/collections/kompresor_olcumleri/records/'+id, b) : api('POST','/api/collections/kompresor_olcumleri/records', b))
-    .then(function(){ modalKapat(); tost('Ölçüm kaydedildi','iyi'); GORUNUM.p.sekme='olcum'; history.replaceState(GORUNUM,''); ciz(GORUNUM); })
+  kayitYaz('kompresor_olcumleri', id, b, null, [], KMP.k.kod+' · ölçüm '+tarihSaatYaz(b.olcum_tarihi))
+    .then(function(r){ kayitSonucu(r,'Ölçüm kaydedildi'); GORUNUM.p.sekme='olcum'; history.replaceState(GORUNUM,''); ciz(GORUNUM); })
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
 
@@ -634,9 +759,8 @@ function notKaydet(id){
   if(durum==='Çözüldü' && !coz) coz=gunPb(gunInput(new Date()));
   var alan={ kompresor:KMP.k.id, tarih:tarih, tur:deger('fTur'), durum:durum, aciklama:deger('fAcik'), cozum:deger('fCozum'), cozum_tarihi:coz };
   kaydediliyor(true);
-  formVeri(alan,'fDosya',silinecekDosyalar()).then(function(fd){
-    return id ? api('PATCH','/api/collections/kompresor_notlari/records/'+id, fd) : api('POST','/api/collections/kompresor_notlari/records', fd);
-  }).then(function(){ modalKapat(); tost('Kaydedildi','iyi'); GORUNUM.p.sekme='not'; history.replaceState(GORUNUM,''); ciz(GORUNUM); })
+  kayitYaz('kompresor_notlari', id, alan, 'fDosya', silinecekDosyalar(), KMP.k.kod+' · '+alan.tur.toLocaleLowerCase('tr-TR')+' kaydı')
+  .then(function(r){ kayitSonucu(r); GORUNUM.p.sekme='not'; history.replaceState(GORUNUM,''); ciz(GORUNUM); })
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
 
@@ -724,9 +848,8 @@ function motorKaydet(id){
   var alan={ tag:TAG.t.id, unite_ad:TAG.unite, tag_ad:TAG.t.ad, tarih:tarih, tur:tur, yapan:deger('fYapan'),
     miktar_gr:tur==='Yağlama'?(sayi(deger('fMiktar'))||''):'', aciklama:deger('fAcik'), sonraki_tarih:gunPb(deger('fSonraki')) };
   kaydediliyor(true);
-  formVeri(alan,'fDosya',silinecekDosyalar()).then(function(fd){
-    return id ? api('PATCH','/api/collections/motor_bakim/records/'+id, fd) : api('POST','/api/collections/motor_bakim/records', fd);
-  }).then(function(){ modalKapat(); tost('Kaydedildi','iyi'); ciz(GORUNUM); })
+  kayitYaz('motor_bakim', id, alan, 'fDosya', silinecekDosyalar(), TAG.t.ad+' · '+tur.toLocaleLowerCase('tr-TR'))
+  .then(function(r){ kayitSonucu(r); ciz(GORUNUM); })
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
 
@@ -736,6 +859,14 @@ function motorKaydet(id){
   if(!token() && ls('termal_pb_token')){ ls('bakim_pb_token', ls('termal_pb_token')); }
   var ilk={ v:token()?'kmpListe':'giris', p:{} };
   history.replaceState(ilk,''); ciz(ilk);
+  kuyrukRozet();
+  // Bekleyen kayitlari internet gelince gonder
+  window.addEventListener('online', function(){ setTimeout(kuyrukGonder, 1500); });
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) kuyrukGonder(); });
+  setInterval(function(){ bekleyenVarMi().then(function(v){ if(v) kuyrukGonder(); }); }, 30000);
+  setTimeout(kuyrukGonder, 2000);
+  // Sayfanin kendisi de internetsiz acilabilsin
+  if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('bakim-sw.js',{ scope:'./bakim.html' }).catch(function(){});
   if(token()) api('POST','/api/collections/users/auth-refresh').then(function(j){ if(j&&j.token) ls('bakim_pb_token', j.token); }).catch(function(e){ if(e.status===401||e.status===403) hataGoster(e); });
 })();
 </script>
