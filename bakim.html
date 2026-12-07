@@ -132,6 +132,25 @@ var BAKIM_TURLERI = ["Periyodik bakım","Arıza müdahalesi","Revizyon","Kontrol
 var PARCALAR = ["Yağ","Yağ filtresi","Hava filtresi","Separatör","Kayış","Rulman","Termostatik valf","Emiş valfi seti","Minimum basınç valfi","Hortum / conta","Motor bakımı","Diğer"];
 var NOT_TURLERI = ["Arıza","Duruş","Alarm","Gözlem / not"];
 var MOTOR_TURLERI = ["Yağlama","Rulman değişimi","Motor değişimi","Kaplin / kayış","Temizlik","İzolasyon / sargı ölçümü","Kontrol","Diğer"];
+// Cihazin elektrigi nereden aldigi (QR kartinda herkes gorur)
+var BESLEME_ALANLARI = [
+  { k:'besleme_pano', ad:'Pano', ornek:'örn. MCC-2' },
+  { k:'besleme_yer', ad:'Pano yeri', ornek:'örn. 2. kat elektrik odası' },
+  { k:'besleme_cikis', ad:'Çıkış / sigorta', ornek:'örn. Hücre 3 · Q12 · 3x63A' },
+  { k:'besleme_not', ad:'Not', ornek:'örn. Sürücü: VFD-07, kontaktör K4' }
+];
+function beslemeVar(r){ return BESLEME_ALANLARI.some(function(x){ return r && r[x.k]; }); }
+function beslemeKarti(r, duzenleFn){
+  var dolu_=BESLEME_ALANLARI.filter(function(x){ return r[x.k]; });
+  return '<div class="kart"><div class="kh" style="display:flex;justify-content:space-between;align-items:center">&#9889;&#xFE0E; Elektrik besleme'+
+    '<button class="btn btn-g btn-k" onclick="'+duzenleFn+'">'+(dolu_.length?'Düzenle':'Ekle')+'</button></div>'+
+    (dolu_.length?'<dl>'+dolu_.map(function(x){ return '<dt>'+esc(x.ad)+'</dt><dd>'+esc(r[x.k])+'</dd>'; }).join('')+'</dl>'
+      :'<span class="ipucu">Hangi panodan, hangi çıkıştan beslendiği girilmemiş. QR okutan kişi bu bilgiyi kartta görür.</span>')+'</div>';
+}
+function beslemeGirdileri(r){
+  return BESLEME_ALANLARI.map(function(x){ return girdi('b_'+x.k, x.ad, r[x.k], 'text', ' placeholder="'+esc(x.ornek)+'"'); }).join('');
+}
+function beslemeOku(){ var o={}; BESLEME_ALANLARI.forEach(function(x){ o[x.k]=deger('b_'+x.k); }); return o; }
 var OLCUM_ALANLARI = [
   { k:'calisma_saati', ad:'Çalışma saati', kisa:'Çalışma', birim:'h', tam:true },
   { k:'yuk_saati', ad:'Yükte saat', kisa:'Yük', birim:'h', tam:true },
@@ -484,6 +503,17 @@ function kurulumYap(){
       return a('POST','/api/collections', tanim).then(function(){ yazLog('+ '+tanim.name+' açıldı'); });
     });
   }
+  // Var olan tabloya eksik alanlari ekler (mevcut alanlara ve verilere dokunmaz)
+  function alanEkle(ad, yeniler){
+    return getir(ad).then(function(c){
+      if(!c){ yazLog('! '+ad+' bulunamadı, atlandı'); return; }
+      var var_={}; (c.fields||[]).forEach(function(f){ var_[f.name]=1; });
+      var eksik=yeniler.filter(function(f){ return !var_[f.name]; });
+      if(!eksik.length){ yazLog('✓ '+ad+' besleme alanları zaten var'); return; }
+      return a('PATCH','/api/collections/'+encodeURIComponent(ad), { fields:(c.fields||[]).concat(eksik) })
+        .then(function(){ yazLog('+ '+ad+': '+eksik.map(function(f){ return f.name; }).join(', ')+' eklendi'); });
+    });
+  }
   function kuralDuzelt(ad, istenen){
     return getir(ad).then(function(c){
       if(!c){ yazLog('! '+ad+' bulunamadı, atlandı'); return; }
@@ -531,6 +561,10 @@ function kurulumYap(){
       createRule:AUTH, updateRule:AUTH, deleteRule:AUTH });
   }).then(function(){
     return kuralDuzelt('users',{ createRule:null });
+  }).then(function(){
+    // Elektrik besleme bilgisi (QR kartinda gorunur): motorlar ve kompresorler
+    var B=BESLEME_ALANLARI.map(function(x){ return { name:x.k, type:'text', max:200 }; });
+    return alanEkle('tagler', B).then(function(){ return alanEkle('kompresorler', B); });
   }).then(function(){
     // Motor kartinda (termal-tag.html) bakim gecmisi gorunsun: tagin QR anahtariyla salt okuma
     return getir('tagler').then(function(c){
@@ -641,6 +675,7 @@ GORUNUMLER.kmpDetay=function(p){
       ['Periyot',dolu(k.bakim_periyodu_saat)?sayiYaz(k.bakim_periyodu_saat,0)+' saat':''],['Konum',k.konum],['Not',k.notlar]].filter(function(x){ return x[1]; });
     h+='<div class="kart"><div class="kh" style="display:flex;justify-content:space-between;align-items:center">Makine<button class="btn btn-g btn-k" onclick="kmpForm(\''+k.id+'\')">Düzenle</button></div>'+
       (bilgi.length?'<dl>'+bilgi.map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl>':'<span class="ipucu">Bilgi girilmemiş.</span>')+'</div>';
+    h+=beslemeBolumu(k,'kompresorler');
     var kapali=KURULUM_TAMAM===false?' disabled':'';
     h+='<div class="satir-btn"><button class="btn btn-p" onclick="bakimForm()">+ Bakım</button><button class="btn btn-p"'+kapali+' onclick="olcumForm()">+ Ölçüm</button><button class="btn btn-p"'+kapali+' onclick="notForm()">+ Arıza/Not</button></div>';
     var acikSay=KMP.notlar.filter(function(n){ return n.durum==='Açık'; }).length;
@@ -667,6 +702,25 @@ function bakimSekme(){
       (r.notlar?'<div class="meta">Not: '+esc(r.notlar)+'</div>':'')+dosyaHtml(r)+
       '<div class="islem"><button class="btn btn-g btn-k" onclick="bakimForm(\''+r.id+'\')">Düzenle</button><button class="btn btn-d btn-k" onclick="silOnay(\''+esc(tarihYaz(r.tarih))+' tarihli bakım kaydı\',\'kayitSil(\\\'bakim_kayitlari\\\',\\\''+r.id+'\\\')\')">Sil</button></div></div>';
   }).join('')+'</div>';
+}
+// ─── Elektrik besleme (kompresor ve motor ortak) ───
+function beslemeBolumu(r, coll){
+  // Alanlar NAS'ta henuz yoksa (kurulum eski) kaydetmek bosa gider: uyar
+  if(!('besleme_pano' in r)) return '<div class="kart"><div class="kh">&#9889;&#xFE0E; Elektrik besleme</div><span class="ipucu">Bu bilgiyi girebilmek için bir kez <b>&#9881; Ayarlar → Kurulum</b>\'u tekrar çalıştır.</span></div>';
+  return beslemeKarti(r, "beslemeForm('"+coll+"')");
+}
+function beslemeForm(coll){
+  var r=coll==='tagler'?TAG.t:KMP.k, ad=coll==='tagler'?TAG.t.ad:KMP.k.kod;
+  modalAc('<div class="mb">Elektrik besleme · '+esc(ad)+'</div>'+
+    '<p class="ipucu" style="margin-bottom:10px">QR okutan herkes kartta bu bilgiyi görür: cihazın elektriği hangi panodan, hangi çıkıştan geliyor.</p>'+
+    beslemeGirdileri(r)+kaydetBtn("beslemeKaydet('"+coll+"')"));
+}
+function beslemeKaydet(coll){
+  var r=coll==='tagler'?TAG.t:KMP.k, ad=coll==='tagler'?TAG.t.ad:KMP.k.kod;
+  kaydediliyor(true);
+  kayitYaz(coll, r.id, beslemeOku(), null, [], ad+' · elektrik besleme')
+    .then(function(x){ kayitSonucu(x); ciz(GORUNUM); })
+    .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
 function kayitBul(liste, id){ return liste.filter(function(x){ return x.id===id; })[0]; }
 function kayitSil(coll, id){
@@ -865,6 +919,7 @@ GORUNUMLER.tagDetay=function(p){
     var h=kurulumUyarisi()+'<div class="kart"><div class="kh">Motor</div><dl>'+bilgi.map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+
       (sonYag?'<dt>Son yağlama</dt><dd>'+esc(tarihYaz(sonYag.tarih))+(dolu(sonYag.miktar_gr)?' · '+sayiYaz(sonYag.miktar_gr)+' gr':'')+'</dd>':'')+
       (sonraki?'<dt>Planlı iş</dt><dd style="color:'+(gunFark(sonraki)<0?'var(--red)':gunFark(sonraki)<=14?'var(--yellow)':'var(--text)')+'">'+esc(tarihYaz(sonraki))+'</dd>':'')+'</dl></div>';
+    h+=beslemeBolumu(t,'tagler');
     var kapali=KURULUM_TAMAM===false?' disabled':'';
     h+='<a class="btn btn-g btn-t" style="margin-bottom:8px;text-decoration:none;color:var(--accent);border-color:var(--accent)" href="'+TERMAL_URL+'?unite='+encodeURIComponent(p.unite)+'&tag='+encodeURIComponent(t.ad)+'">&#127777;&#xFE0E; Sıcaklık ölçümü gir (Termal Takip)</a>';
     h+='<div class="satir-btn"><button class="btn btn-p"'+kapali+' onclick="motorForm()">+ Bakım</button><button class="btn btn-p"'+kapali+' onclick="motorForm(null,\'Yağlama\')">+ Yağlama</button><button class="btn btn-p"'+kapali+' onclick="motorForm(null,\'Motor değişimi\')">+ Motor değişti</button></div>';

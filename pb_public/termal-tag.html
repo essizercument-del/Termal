@@ -39,6 +39,9 @@
   .btn{display:block;text-align:center;background:var(--brand);color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:12px;margin-top:4px}
   .bos,.hata{text-align:center;color:var(--muted);padding:28px 12px}
   .hata b{display:block;color:var(--bad);font-size:18px;margin-bottom:6px}
+  .besleme{border-left:4px solid #e0a100}
+  .besleme dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0;font-size:15px}
+  .besleme dt{color:var(--muted)}.besleme dd{margin:0;font-weight:600;overflow-wrap:anywhere}
   footer{text-align:center;color:var(--muted);font-size:12px;padding:4px 0 10px}
   .bk{border-left:3px solid var(--brand);padding:2px 0 2px 10px;margin-bottom:12px}
   .bk .tur{font-size:12px;background:var(--chip);border-radius:999px;padding:2px 8px;color:var(--brand);font-weight:600;margin-left:6px}
@@ -142,6 +145,14 @@
     });
   }
 
+  // Elektrik besleme: cihazin elektrigi hangi panodan, hangi cikistan geliyor (Bakim Takip'ten girilir)
+  function beslemeHtml(r) {
+    var l = [["Pano", r.besleme_pano], ["Pano yeri", r.besleme_yer], ["Çıkış / sigorta", r.besleme_cikis], ["Not", r.besleme_not]]
+      .filter(function (x) { return x[1]; });
+    if (!l.length) return "";
+    return '<section class="card besleme"><h2>&#9889;&#xFE0E; Elektrik besleme</h2><dl>' + l.map(function (x) {
+      return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl></section>";
+  }
   function ciz(tag, olc, md, mb) {
     var zt = function (v) { var d = tarih(v); return d ? d.getTime() : 0; };
     olc.sort(function (a, b) { return zt(b.olcum_tarihi) - zt(a.olcum_tarihi); });
@@ -152,6 +163,8 @@
     document.getElementById("hUnite").textContent = uniteAd || "Termal Takip";
     var sari = tag.sari_limit || 75, kirmizi = tag.kirmizi_limit || 80;
     var html = "", son = olc[0];
+
+    html += beslemeHtml(tag);
 
     // Durum
     if (!son) html += '<div class="durum none"><div class="dot"></div><div><b>Henüz ölçüm yok</b></div></div>';

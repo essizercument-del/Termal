@@ -51,6 +51,9 @@
     font-weight:700;background:var(--chip)}
   .bos,.hata{text-align:center;color:var(--muted);padding:28px 12px}
   .hata b{display:block;color:var(--bad);font-size:18px;margin-bottom:6px}
+  .besleme{border-left:4px solid #e0a100}
+  .besleme dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0;font-size:15px}
+  .besleme dt{color:var(--muted)}.besleme dd{margin:0;font-weight:600;overflow-wrap:anywhere}
   footer{text-align:center;color:var(--muted);font-size:12px;padding:8px 0 10px}
   .btn{background:var(--brand);color:#fff;text-decoration:none;border-radius:10px;padding:12px}
   #ytAlan{max-width:720px;margin:0 auto;padding:0 12px 28px;text-align:center}
@@ -172,13 +175,21 @@
     });
   }
 
+  // Elektrik besleme: cihazin elektrigi hangi panodan, hangi cikistan geliyor (Bakim Takip'ten girilir)
+  function beslemeHtml(r) {
+    var l = [["Pano", r.besleme_pano], ["Pano yeri", r.besleme_yer], ["Çıkış / sigorta", r.besleme_cikis], ["Not", r.besleme_not]]
+      .filter(function (x) { return x[1]; });
+    if (!l.length) return "";
+    return '<section class="card besleme"><h2>&#9889;&#xFE0E; Elektrik besleme</h2><dl>' + l.map(function (x) {
+      return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl></section>";
+  }
   function ciz(k, kayitlar) {
     document.title = k.kod + " – Bakım Kartı";
     document.getElementById("hKod").textContent = k.kod;
     document.getElementById("hAd").textContent = k.ad || ((k.marka || "") + " " + (k.model || "")).trim() || "Kompresör";
     document.getElementById("hAlt").textContent = k.konum || "";
 
-    var html = "";
+    var html = beslemeHtml(k);
 
     // Durum kartı: en son kaydın sonraki bakım bilgisine göre
     var son = kayitlar[0];
