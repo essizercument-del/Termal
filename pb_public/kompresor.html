@@ -51,6 +51,14 @@
     font-weight:700;background:var(--chip)}
   .bos,.hata{text-align:center;color:var(--muted);padding:28px 12px}
   .hata b{display:block;color:var(--bad);font-size:18px;margin-bottom:6px}
+  .kaynak{font-size:13px}
+  .kaynak h2{margin-bottom:8px}
+  .kaynak .ks{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-top:1px solid var(--line)}
+  .kaynak .ks:first-of-type{border-top:0}
+  .kaynak .ks b{min-width:96px;color:var(--ink)}
+  .kaynak .ks span{color:var(--muted)}
+  .kaynak .zaman{margin-top:6px;color:var(--muted);font-size:12px}
+  .kyn{float:right;font-size:10px;font-weight:600;letter-spacing:.03em;text-transform:none;background:var(--chip);color:var(--brand);border-radius:999px;padding:2px 8px}
   footer{text-align:center;color:var(--muted);font-size:12px;padding:8px 0 10px}
   .btn{background:var(--brand);color:#fff;text-decoration:none;border-radius:10px;padding:12px}
   #ytAlan{max-width:720px;margin:0 auto;padding:0 12px 28px;text-align:center}
@@ -172,6 +180,16 @@
     });
   }
 
+  // Veri kaynagi karti: hangi bilginin hangi programdan geldigini ve ne zaman girildigini gosterir
+  function kaynakKart(satirlar) {
+    var simdi = new Date(), iki = function (n) { return (n < 10 ? "0" : "") + n; };
+    return '<section class="card kaynak"><h2>Veri kaynağı</h2>' + satirlar.map(function (s) {
+      return '<div class="ks"><b>' + esc(s[0]) + "</b><span>" + esc(s[1]) + "</span></div>";
+    }).join("") + '<div class="zaman">Kayıtlar QNAP sunucusunda (kestirim-bakim) tutulur. Bu sayfa ' +
+      iki(simdi.getDate()) + "." + iki(simdi.getMonth() + 1) + "." + simdi.getFullYear() + " " + iki(simdi.getHours()) + ":" + iki(simdi.getMinutes()) +
+      " itibarıyla günceldir.</div></section>";
+  }
+  function kyn(ad) { return '<span class="kyn">' + esc(ad) + "</span>"; }
   function ciz(k, kayitlar) {
     document.title = k.kod + " – Bakım Kartı";
     document.getElementById("hKod").textContent = k.kod;
@@ -179,6 +197,10 @@
     document.getElementById("hAlt").textContent = k.konum || "";
 
     var html = "";
+    html += kaynakKart([
+      ["Bakım kayıtları", "Bakım Takip" + (kayitlar[0] ? " · son kayıt " + tarihYaz(kayitlar[0].tarih) : " · henüz kayıt yok")],
+      ["Makine bilgisi", "Bakım Takip · kompresör kartı"]
+    ]);
 
     // Durum kartı: en son kaydın sonraki bakım bilgisine göre
     var son = kayitlar[0];
@@ -206,13 +228,13 @@
       ["Güç", k.guc_kw ? sayi(k.guc_kw) + " kW" : ""], ["Bakım periyodu", k.bakim_periyodu_saat ? sayi(k.bakim_periyodu_saat) + " saat" : ""],
       ["Konum", k.konum], ["Not", k.notlar]].filter(function (x) { return x[1]; });
     if (bilgi.length) {
-      html += '<section class="card"><h2>Makine bilgisi</h2><dl>' + bilgi.map(function (x) {
+      html += '<section class="card"><h2>Makine bilgisi' + kyn("Bakım Takip") + '</h2><dl>' + bilgi.map(function (x) {
         return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>";
       }).join("") + "</dl></section>";
     }
 
     // Bakım geçmişi
-    html += '<section class="card"><h2>Bakım geçmişi (' + kayitlar.length + ")</h2>";
+    html += '<section class="card"><h2>Bakım geçmişi (' + kayitlar.length + ")" + kyn("Bakım Takip") + "</h2>";
     if (!kayitlar.length) html += '<div class="bos">Kayıt bulunmuyor.</div>';
     kayitlar.forEach(function (r) {
       var meta = [r.firma, r.teknisyen, r.calisma_saati ? sayi(r.calisma_saati) + " saat" : ""].filter(Boolean);
