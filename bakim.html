@@ -8,6 +8,9 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Bakım Takip">
 <title>Bakım Takip</title>
+<link rel="manifest" href="bakim.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="bakim-ikon/192.png">
+<link rel="apple-touch-icon" href="bakim-ikon/apple-180.png">
 <style>
 :root{
   --bg:#080c14;--surface:#0f1624;--panel:#141c2e;--border:#1e2d4a;
@@ -425,9 +428,25 @@ function girisYap(){
     })
     .catch(function(e){ $('gBtn').disabled=false; tost('Giriş başarısız: '+e.message,'hata'); });
 }
+// ─── Ana ekrana ekleme (Chrome'un yukleme penceresi) ───
+var YUKLE_ISTEGI=null;
+window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); YUKLE_ISTEGI=e; if(GORUNUM.v==='ayar') ciz(GORUNUM); });
+window.addEventListener('appinstalled', function(){ YUKLE_ISTEGI=null; tost('Ana ekrana eklendi','iyi'); if(GORUNUM.v==='ayar') ciz(GORUNUM); });
+function uygulamaMi(){ return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone===true; }
+function anaEkranaEkle(){
+  if(!YUKLE_ISTEGI) return;
+  YUKLE_ISTEGI.prompt();
+  YUKLE_ISTEGI.userChoice.then(function(){ YUKLE_ISTEGI=null; ciz(GORUNUM); });
+}
+function yuklemeKarti(){
+  if(uygulamaMi()) return '<div class="kart"><div class="kh">Uygulama</div><span style="color:var(--green)">Ana ekrandan uygulama olarak açık.</span></div>';
+  return '<div class="kart"><div class="kh">Ana ekrana ekle</div>'+
+    (YUKLE_ISTEGI ? '<button class="btn btn-p btn-t" onclick="anaEkranaEkle()">Ana ekrana ekle</button><p class="ipucu" style="margin-top:6px">Termal Takip gibi ikonla açılır, tarayıcı çubuğu olmadan tam ekran çalışır.</p>'
+      : '<p style="line-height:1.6">Chrome\'da sağ üstteki <b>⋮</b> menüsünden <b>Uygulamayı yükle</b> ya da <b>Ana ekrana ekle</b>\'yi seç.</p><p class="ipucu" style="margin-top:6px">Düğme görünmüyorsa sayfayı bir kez yenile ya da birkaç saniye bekle; Chrome yükleme iznini sayfa açıldıktan kısa süre sonra veriyor.</p>')+'</div>';
+}
 GORUNUMLER.ayar=function(){
   baslik('Ayarlar');
-  yaz('<div class="kart"><div class="kh">Bağlantı</div><dl><dt>Adres</dt><dd>'+esc(pbUrl())+'</dd><dt>Oturum</dt><dd>'+(token()?'<span style="color:var(--green)">açık</span>':'kapalı')+'</dd></dl>'+
+  yaz(yuklemeKarti()+'<div class="kart"><div class="kh">Bağlantı</div><dl><dt>Adres</dt><dd>'+esc(pbUrl())+'</dd><dt>Oturum</dt><dd>'+(token()?'<span style="color:var(--green)">açık</span>':'kapalı')+'</dd></dl>'+
     (token()?'<button class="btn btn-d btn-t" style="margin-top:12px" onclick="cikisYap()">Çıkış yap</button>':'')+'</div>'+
     '<div class="kart"><div class="kh">Kurulum (bir kez)</div>'+
     '<p style="line-height:1.6;margin-bottom:8px">NAS\'ta yeni tabloları açar: <b>kompresor_olcumleri</b>, <b>kompresor_notlari</b>, <b>motor_bakim</b>. '+

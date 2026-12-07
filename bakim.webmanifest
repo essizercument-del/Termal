@@ -1,0 +1,18 @@
+{
+  "name": "Bakım Takip",
+  "short_name": "Bakım Takip",
+  "description": "Kompresör ve motor bakım kayıtları (QNAP)",
+  "id": "./bakim.html",
+  "start_url": "./bakim.html",
+  "scope": "./bakim.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080c14",
+  "theme_color": "#080c14",
+  "lang": "tr",
+  "icons": [
+    { "src": "bakim-ikon/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "bakim-ikon/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "bakim-ikon/512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

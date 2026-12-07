@@ -1,6 +1,6 @@
 // Bakım Takip: sayfanın kendisini önbellekte tutar, internet yokken de açılsın.
 // Sadece bakim.html'i kapsar (Termal Takip'e karışmaz). Önce ağ, olmazsa önbellek.
-var ONBELLEK = 'bakim-takip-v1';
+var ONBELLEK = 'bakim-takip-v2';
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', function (e) {
