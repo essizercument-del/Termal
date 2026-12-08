@@ -31,6 +31,10 @@
   .etiket .kod{font:800 6mm/1.05 Arial,sans-serif;margin-top:2mm;overflow-wrap:anywhere;max-width:100%}
   .etiket .ad{font:600 3mm/1.2 Arial,sans-serif;margin-top:1mm;max-width:100%;overflow-wrap:anywhere}
   .etiket .yazi{font:400 2.5mm/1.2 Arial,sans-serif;margin-top:1mm;color:#333}
+  .etiket .kod,.etiket .ad,.etiket .yazi{white-space:nowrap;overflow:hidden;width:100%}
+  .etiket .sar{white-space:normal}
+  .etiket [contenteditable]{outline:1px dashed transparent;border-radius:1mm;cursor:text}
+  .etiket [contenteditable]:hover,.etiket [contenteditable]:focus{outline-color:#4a90d9}
   .boy-k .etiket{width:40mm}.boy-k .qr{width:30mm;height:30mm}.boy-k .etiket .kod{font-size:4.5mm}
   .boy-o .etiket{width:52mm}.boy-o .qr{width:40mm;height:40mm}
   .boy-b .etiket{width:80mm}.boy-b .qr{width:62mm;height:62mm}.boy-b .etiket .kod{font-size:9mm}.boy-b .etiket .ad{font-size:4.5mm}
@@ -40,6 +44,7 @@
     .panel>*:not(#sayfa){display:none!important}
     .panel{padding:0;max-width:none}
     #sayfa{padding:0;margin:0;gap:3mm}
+    .etiket [contenteditable]{outline:none!important}
   }
 </style>
 </head>
@@ -85,6 +90,8 @@
         <select id="boy"><option value="k">Küçük (QR 30 mm)</option><option value="o" selected>Orta (QR 40 mm)</option><option value="b">Büyük (QR 62 mm)</option></select></div>
       <div><label for="yazi">Alt yazı</label><input id="yazi" type="text" value="Sıcaklık geçmişi için okutun"></div>
     </div>
+    <label style="display:inline-flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="uniteYaz" checked> Ünite adını etikete yaz</label>
+    <div class="not">Uzun isimler etikete sığacak şekilde kendiliğinden küçültülür. Oluşturduktan sonra etiketteki bir yazıya dokunup değiştirebilirsin (QR değişmez, aynı kartı açar).</div>
     <button id="olustur">Etiketleri oluştur</button>
     <button id="yazdir" class="ikincil">Yazdır (A4)</button>
     <div class="mesaj" id="mesaj"></div>
@@ -2524,14 +2531,28 @@ var qrcode = function() {
     z.then(function () { etiketCiz(u, secili); }).catch(function (e) { msg(e.message, true); });
   });
   function etiketCiz(u, secili) {
-    var alt = $("yazi").value.trim();
+    var alt = $("yazi").value.trim(), uniteYaz = $("uniteYaz").checked;
     $("sayfa").className = "boy-" + $("boy").value;
+    var D = ' contenteditable="true" spellcheck="false"';
     $("sayfa").innerHTML = secili.map(function (t) {
-      return '<div class="etiket"><div class="qr">' + qrSvg(link(u.ad, t)) + '</div><div class="kod">' + esc(t.ad) + '</div><div class="ad">' + esc(u.ad) + "</div>" +
-        (alt ? '<div class="yazi">' + esc(alt) + "</div>" : "") + "</div>";
+      return '<div class="etiket"><div class="qr">' + qrSvg(link(u.ad, t)) + '</div><div class="kod"' + D + '>' + esc(t.ad) + "</div>" +
+        (uniteYaz ? '<div class="ad"' + D + '>' + esc(u.ad) + "</div>" : "") +
+        (alt ? '<div class="yazi"' + D + '>' + esc(alt) + "</div>" : "") + "</div>";
     }).join("");
-    msg(secili.length + " etiket hazır. Basmadan önce birini telefonla okutup deneyin.");
+    sigdirHepsi();
+    var uzun = document.querySelectorAll("#sayfa .sar").length;
+    msg(secili.length + " etiket hazır." + (uzun ? " " + uzun + " yazı çok uzun olduğu için iki satıra bölündü; istersen üstüne dokunup kısalt." : "") + " Basmadan önce birini telefonla okutup deneyin.");
   }
+  // Yazi tek satira sigmiyorsa yazi boyunu %55'e kadar kucult; yine sigmiyorsa iki satira bol
+  function sigdir(el) {
+    el.classList.remove("sar"); el.style.fontSize = "";
+    var boy = parseFloat(getComputedStyle(el).fontSize), min = boy * 0.55;
+    while (el.scrollWidth > el.clientWidth + 0.5 && boy > min) { boy -= 0.5; el.style.fontSize = boy + "px"; }
+    if (el.scrollWidth > el.clientWidth + 0.5) el.classList.add("sar");
+  }
+  function sigdirHepsi() { Array.prototype.forEach.call(document.querySelectorAll("#sayfa .kod, #sayfa .ad, #sayfa .yazi"), sigdir); }
+  $("sayfa").addEventListener("input", function (e) { if (e.target.matches("[contenteditable]")) sigdir(e.target); });
+  $("sayfa").addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.matches("[contenteditable]")) { e.preventDefault(); e.target.blur(); } });
   $("yazdir").addEventListener("click", function () { if (!$("sayfa").children.length) { msg("Önce etiketleri oluşturun.", true); return; } window.print(); });
 })();
 </script>
