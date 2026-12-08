@@ -72,7 +72,7 @@
     <h2>3 · Etiket</h2>
     <label for="mod">QR okutulunca ne açılsın?</label>
     <select id="mod">
-      <option value="ozet" selected>Özet kartı (herkes görebilir, salt okunur; kartta "Termal Takip'te aç" butonu var)</option>
+      <option value="ozet" selected>Özet kartı (herkes görebilir, salt okunur)</option>
       <option value="uygulama">Doğrudan Termal Takip (giriş gerekir)</option>
     </select>
     <div id="uygKutu" class="gizli">
@@ -2422,7 +2422,8 @@ var qrcode = function() {
       return fetch("/api/collections/" + coll + "/auth-with-password", { method: "POST", headers: { "Content-Type": "application/json" }, body: body })
         .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.message || "Giriş başarısız"); return j; }); });
     }
-    dene("users").catch(function () { return dene("_superusers").then(function (j) { admin = true; return j; }); }).then(function (j) {
+    // Once admin denenir: admin ve users hesabi ayni e-posta/sifreyle acildiysa admin oldugu anlasilsin
+    dene("_superusers").then(function (j) { admin = true; return j; }, function () { return dene("users"); }).then(function (j) {
       token = j.token; $("sifre").value = "";
       $("girisMesaj").textContent = "Giriş başarılı.";
       return semaKontrol();
