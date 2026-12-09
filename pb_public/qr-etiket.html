@@ -44,6 +44,8 @@
   .boy-b .etiket{width:86mm}.boy-b .qr{width:66mm;height:66mm}
   .boy-b .etiket .kod{font-size:9mm}.boy-b .etiket .ad{font-size:4.5mm}.boy-b .etiket .yazi{font-size:3.4mm}
 
+  .etiket .indir{margin-top:2mm;padding:4px 10px;font-size:12px;background:#e4e9ef;color:var(--brand)}
+  @media print{.etiket .indir{display:none!important}}
   @media print{
     @page{size:A4;margin:8mm}
     body{background:#fff}
@@ -93,6 +95,7 @@
     </table>
     <button id="olustur">Etiketleri oluştur</button>
     <button id="yazdir" class="ikincil">Yazdır (A4)</button>
+    <button id="tumunuIndir" class="ikincil">Tümünü indir (PNG)</button>
     <div class="mesaj" id="listeMesaj"></div>
   </div>
 
@@ -2496,7 +2499,83 @@ var qrcode = function() {
     while (el.scrollWidth > el.clientWidth + 0.5 && boy > min) { boy -= 0.5; el.style.fontSize = boy + "px"; }
     if (el.scrollWidth > el.clientWidth + 0.5) el.classList.add("sar");
   }
-  function sigdirHepsi() { Array.prototype.forEach.call(document.querySelectorAll("#sayfa .kod, #sayfa .ad, #sayfa .yazi"), sigdir); }
+  function sigdirHepsi() { Array.prototype.forEach.call(document.querySelectorAll("#sayfa .kod, #sayfa .ad, #sayfa .yazi"), sigdir); indirDugmeleri(); }
+  // ── Etiketi PNG olarak indirme (etiket yazicisi uygulamasi / matbaa icin) ──
+  // Ekrandaki etiketi ~300 dpi'lik bir resme cizer: QR + yazilar (sigdirilmis boyut ve satirlariyla).
+  var DPI_OLCEK = 300 / 96;
+  function dosyaAdi(t) { return String(t || "etiket").trim().replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü._-]+/g, "_").slice(0, 60) || "etiket"; }
+  // Satira bol: once bosluk / tire / alt cizgiden, olmazsa harften
+  function satirlaraBol(ctx, metin, gen) {
+    var satir = [], kalan = metin;
+    while (kalan && ctx.measureText(kalan).width > gen) {
+      var n = 1; while (n < kalan.length && ctx.measureText(kalan.slice(0, n + 1)).width <= gen) n++;
+      var parca = kalan.slice(0, n), ayr = Math.max(parca.lastIndexOf(" "), parca.lastIndexOf("-"), parca.lastIndexOf("_"));
+      if (ayr > n * 0.4) n = ayr + 1;
+      satir.push(kalan.slice(0, n).trim()); kalan = kalan.slice(n).trim();
+    }
+    if (kalan) satir.push(kalan); return satir;
+  }
+  function etiketPng(el) {
+    var R = el.getBoundingClientRect(), s = DPI_OLCEK, pad = 3 * 96 / 25.4;
+    var yazilar = Array.prototype.slice.call(el.querySelectorAll(".kod, .ad, .yazi"));
+    var alt = yazilar.length ? yazilar[yazilar.length - 1].getBoundingClientRect().bottom : el.querySelector(".qr").getBoundingClientRect().bottom;
+    var W = Math.round(R.width * s), H = Math.round((alt - R.top + pad) * s);
+    var c = document.createElement("canvas"); c.width = W; c.height = H;
+    var ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+    var svg = el.querySelector(".qr svg"), q = svg.getBoundingClientRect();
+    var kopya = svg.cloneNode(true); kopya.setAttribute("width", Math.round(q.width * s)); kopya.setAttribute("height", Math.round(q.height * s));
+    if (!kopya.getAttribute("xmlns")) kopya.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    var img = new Image();
+    return new Promise(function (ok, no) {
+      img.onload = function () {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(img, Math.round((q.left - R.left) * s), Math.round((q.top - R.top) * s), Math.round(q.width * s), Math.round(q.height * s));
+        yazilar.forEach(function (y) {
+          var r = y.getBoundingClientRect(), cs = getComputedStyle(y), fs = parseFloat(cs.fontSize);
+          ctx.font = cs.fontWeight + " " + (fs * s) + "px Arial, sans-serif"; ctx.fillStyle = cs.color; ctx.textAlign = "center"; ctx.textBaseline = "top";
+          var metin = (y.textContent || "").trim(), gen = r.width * s, lh = (parseFloat(cs.lineHeight) || fs * 1.2) * s, satir;
+          if (y.classList.contains("sar")) satir = satirlaraBol(ctx, metin, gen);
+          else {
+            // Ekranda tek satirsa resimde de tek satir: yazi tipi farki tasirirsa biraz kucult
+            var olc = ctx.measureText(metin).width;
+            if (olc > gen) { fs = fs * gen / olc; ctx.font = cs.fontWeight + " " + (fs * s) + "px Arial, sans-serif"; }
+            satir = [metin];
+          }
+          satir.forEach(function (t, i) { ctx.fillText(t, (r.left - R.left + r.width / 2) * s, (r.top - R.top) * s + i * lh + (lh - fs * s) / 2); });
+        });
+        c.toBlob(function (b) { b ? ok(b) : no(new Error("Resim oluşturulamadı")); }, "image/png");
+      };
+      img.onerror = function () { no(new Error("QR resme çevrilemedi")); };
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(kopya));
+    });
+  }
+  function indir(blob, ad) {
+    var u = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = u; a.download = ad; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
+  }
+  function etiketIndir(el) {
+    var ad = dosyaAdi((el.querySelector(".kod") || {}).textContent) + ".png";
+    return etiketPng(el).then(function (b) { indir(b, ad); });
+  }
+  function indirDugmeleri() {
+    Array.prototype.forEach.call(document.querySelectorAll("#sayfa .etiket"), function (e) {
+      if (e.querySelector(".indir")) return;
+      var b = document.createElement("button"); b.type = "button"; b.className = "indir"; b.textContent = "⬇ PNG indir"; e.appendChild(b);
+    });
+  }
+  $("sayfa").addEventListener("click", function (e) {
+    var b = e.target.closest(".indir"); if (!b) return;
+    b.disabled = true; etiketIndir(b.closest(".etiket")).catch(function (er) { alert(er.message); }).then(function () { b.disabled = false; });
+  });
+  $("tumunuIndir").addEventListener("click", function () {
+    var l = Array.prototype.slice.call(document.querySelectorAll("#sayfa .etiket"));
+    if (!l.length) { alert("Önce etiketleri oluşturun."); return; }
+    var z = Promise.resolve();
+    l.forEach(function (el) { z = z.then(function () { return etiketIndir(el); }).then(function () { return new Promise(function (r) { setTimeout(r, 500); }); }); });
+    z.catch(function (er) { alert(er.message); });
+  });
+
   $("sayfa").addEventListener("input", function (e) { if (e.target.matches("[contenteditable]")) sigdir(e.target); });
   $("sayfa").addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.matches("[contenteditable]")) { e.preventDefault(); e.target.blur(); } });
   $("yazdir").addEventListener("click", function () {
