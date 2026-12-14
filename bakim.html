@@ -132,6 +132,47 @@ var BAKIM_TURLERI = ["Periyodik bakım","Arıza müdahalesi","Revizyon","Kontrol
 var PARCALAR = ["Yağ","Yağ filtresi","Hava filtresi","Separatör","Kayış","Rulman","Termostatik valf","Emiş valfi seti","Minimum basınç valfi","Hortum / conta","Motor bakımı","Diğer"];
 var NOT_TURLERI = ["Arıza","Duruş","Alarm","Gözlem / not"];
 var MOTOR_TURLERI = ["Yağlama","Rulman değişimi","Motor değişimi","Kaplin / kayış","Temizlik","İzolasyon / sargı ölçümü","Kontrol","Diğer"];
+// Motor etiket (plaka) bilgisi — QR kartinda gorunur. hazir: tabloda zaten olan alan
+var MOTOR_ALANLARI = [
+  { k:'motor_marka', ad:'Marka', ornek:'örn. Gamak, Siemens, ABB' },
+  { k:'motor_model', ad:'Tip / model', ornek:'örn. AGM2E 280 M 4' },
+  { k:'motor_seri', ad:'Seri no' },
+  { k:'kw', ad:'Güç (kW)', sayi:true, hazir:true },
+  { k:'motor_devir', ad:'Devir (d/d)', ornek:'örn. 1485' },
+  { k:'motor_gerilim', ad:'Gerilim (V)', ornek:'örn. 400/690' },
+  { k:'motor_akim', ad:'Akım (A)', ornek:'örn. 160/92' },
+  { k:'rulman_on', ad:'Rulman ön (DE)', ornek:'örn. 6316 C3', hazir:true },
+  { k:'rulman_arka', ad:'Rulman arka (NDE)', ornek:'örn. 6316 C3', hazir:true },
+  { k:'motor_not', ad:'Not', ornek:'örn. IP55, F sınıfı, Y/Δ' }
+];
+function motorDeger(r, x){ return x.sayi ? (dolu(r[x.k]) ? sayiYaz(r[x.k]) : '') : (r[x.k]||''); }
+function motorBilgiBolumu(t){
+  if(!('motor_marka' in t)) return '<div class="kart"><div class="kh">&#128203;&#xFE0E; Motor bilgisi</div><span class="ipucu">Motor etiket bilgisi ve fotoğrafı girebilmek için bir kez <b>&#9881; Ayarlar → Kurulum</b>\'u tekrar çalıştır.</span></div>';
+  var l=MOTOR_ALANLARI.filter(function(x){ return motorDeger(t,x); }), foto=Array.isArray(t.motor_etiket)?t.motor_etiket:[];
+  return '<div class="kart"><div class="kh" style="display:flex;justify-content:space-between;align-items:center">&#128203;&#xFE0E; Motor bilgisi'+
+    '<button class="btn btn-g btn-k" onclick="motorBilgiForm()">'+(l.length||foto.length?'Düzenle':'Ekle')+'</button></div>'+
+    (l.length?'<dl>'+l.map(function(x){ return '<dt>'+esc(x.ad)+'</dt><dd>'+esc(motorDeger(t,x))+'</dd>'; }).join('')+'</dl>':'')+
+    dosyaHtml(t,'motor_etiket')+
+    (!l.length&&!foto.length?'<span class="ipucu">Motor etiketinin (plakasının) fotoğrafını ve bilgilerini ekle. QR okutan kişi kartta görür.</span>':'')+'</div>';
+}
+function motorBilgiForm(){
+  var t=TAG.t;
+  modalAc('<div class="mb">Motor bilgisi · '+esc(t.ad)+'</div>'+
+    dosyaAlani(t,'motor_etiket','Motor etiketi (plaka) fotoğrafı','image/*')+
+    '<p class="ipucu" style="margin:-4px 0 10px">Önce fotoğrafı çekmen yeter; bilgileri sonra fotoğraftan doldurabilirsin.</p>'+
+    '<div class="iki">'+MOTOR_ALANLARI.map(function(x){
+      return x.sayi ? sayiGirdi('m_'+x.k, x.ad, t[x.k]) : girdi('m_'+x.k, x.ad, t[x.k], 'text', x.ornek?' placeholder="'+esc(x.ornek)+'"':'');
+    }).join('')+'</div>'+kaydetBtn('motorBilgiKaydet()'));
+}
+function motorBilgiKaydet(){
+  var t=TAG.t, a={};
+  MOTOR_ALANLARI.forEach(function(x){ a[x.k]= x.sayi ? (sayi(deger('m_'+x.k))||0) : deger('m_'+x.k); });
+  kaydediliyor(true);
+  kayitYaz('tagler', t.id, a, 'fDosya', silinecekDosyalar(), t.ad+' · motor bilgisi', 'motor_etiket')
+    .then(function(x){ kayitSonucu(x); ciz(GORUNUM); })
+    .catch(function(e){ kaydediliyor(false); hataGoster(e); });
+}
+
 // Cihazin elektrigi nereden aldigi (QR kartinda herkes gorur)
 var BESLEME_ALANLARI = [
   { k:'besleme_pano', ad:'Pano', ornek:'örn. MCC-2' },
@@ -241,8 +282,9 @@ function govde(is){
     if(Array.isArray(v)){ if(!v.length) fd.append(k,''); v.forEach(function(x){ fd.append(k,x); }); }
     else fd.append(k, v==null?'':v);
   });
-  (is.silinecek||[]).forEach(function(n){ fd.append('dosyalar-', n); });
-  (is.dosyalar||[]).forEach(function(f){ fd.append('dosyalar+', f, f.name); });
+  var da=is.dosyaAlan||'dosyalar';
+  (is.silinecek||[]).forEach(function(n){ fd.append(da+'-', n); });
+  (is.dosyalar||[]).forEach(function(f){ fd.append(da+'+', f, f.name); });
   return fd;
 }
 function gonder(is){
@@ -254,11 +296,11 @@ function gonder(is){
   });
 }
 // Formlarin tek kayit yolu: once gondermeyi dener, internet yoksa telefonda kuyruğa alir.
-function kayitYaz(coll, id, alanlar, dosyaInputId, silinecek, ozet){
+function kayitYaz(coll, id, alanlar, dosyaInputId, silinecek, ozet, dosyaAlan){
   var inp=dosyaInputId&&$(dosyaInputId), dosyalar=inp?Array.prototype.slice.call(inp.files):[];
   if(!id) alanlar.id=yeniId(); // kimlik cihazda uretilir: tekrar gonderimde cift kayit olmaz
   return Promise.all(dosyalar.map(resimKucult)).then(function(l){
-    var is={ coll:coll, id:id||'', alanlar:alanlar, dosyalar:l, silinecek:silinecek||[], ozet:ozet, zaman:Date.now() };
+    var is={ coll:coll, id:id||'', alanlar:alanlar, dosyalar:l, silinecek:silinecek||[], dosyaAlan:dosyaAlan||'dosyalar', ozet:ozet, zaman:Date.now() };
     // Once bekleyenleri gondermeyi dene; hala bekleyen varsa yenisini sona ekle (sira bozulmasin)
     return bekleyenVarMi().then(function(v){ return v ? kuyrukGonder().then(bekleyenVarMi) : false; }).then(function(var_){
       if(var_) return kuyrugaEkle(is);
@@ -343,8 +385,8 @@ function tumu(coll, filtre, sirala, alanlar){
   return sayfa(1);
 }
 function dosyaUrl(r, f, kucuk){ return pbUrl()+'/api/files/'+encodeURIComponent(r.collectionId)+'/'+encodeURIComponent(r.id)+'/'+encodeURIComponent(f)+(kucuk?'?thumb=480x0':''); }
-function dosyaHtml(r){
-  var l=Array.isArray(r.dosyalar)?r.dosyalar:[]; if(!l.length) return '';
+function dosyaHtml(r, alan){
+  var l=Array.isArray(r[alan||'dosyalar'])?r[alan||'dosyalar']:[]; if(!l.length) return '';
   return '<div class="dosyalar">'+l.map(function(f){
     return /\.pdf$/i.test(f) ? '<a href="'+dosyaUrl(r,f)+'" target="_blank" rel="noopener"><div class="pdf">PDF</div></a>'
       : '<a href="'+dosyaUrl(r,f)+'" target="_blank" rel="noopener"><img loading="lazy" alt="" src="'+dosyaUrl(r,f,true)+'"></a>';
@@ -371,12 +413,12 @@ function resimKucult(f){
     img.src=u;
   });
 }
-function dosyaAlani(r){
-  var mevcut=(r&&Array.isArray(r.dosyalar))?r.dosyalar:[];
-  return '<div class="fg"><label class="fl">Fotoğraf / servis formu (PDF)</label>'+
+function dosyaAlani(r, alan, etiket, kabul){
+  var mevcut=(r&&Array.isArray(r[alan||'dosyalar']))?r[alan||'dosyalar']:[];
+  return '<div class="fg"><label class="fl">'+(etiket||'Fotoğraf / servis formu (PDF)')+'</label>'+
     (mevcut.length?'<div class="cipler" style="margin-bottom:6px">'+mevcut.map(function(f){
       return '<label><input type="checkbox" class="dosyaSil" value="'+esc(f)+'"> '+esc(f.length>22?f.slice(0,20)+'…':f)+' — sil</label>'; }).join('')+'</div>':'')+
-    '<input type="file" id="fDosya" class="fi" multiple accept="image/*,application/pdf">'+
+    '<input type="file" id="fDosya" class="fi" multiple accept="'+(kabul||'image/*,application/pdf')+'">'+
     '<div class="ipucu">Fotoğraflar yüklenmeden önce küçültülür.</div></div>';
 }
 function silinecekDosyalar(){ return Array.prototype.map.call(document.querySelectorAll('.dosyaSil:checked'),function(c){ return c.value; }); }
@@ -509,7 +551,7 @@ function kurulumYap(){
       if(!c){ yazLog('! '+ad+' bulunamadı, atlandı'); return; }
       var var_={}; (c.fields||[]).forEach(function(f){ var_[f.name]=1; });
       var eksik=yeniler.filter(function(f){ return !var_[f.name]; });
-      if(!eksik.length){ yazLog('✓ '+ad+' besleme alanları zaten var'); return; }
+      if(!eksik.length){ yazLog('✓ '+ad+': '+yeniler.map(function(f){ return f.name; }).join(', ')+' zaten var'); return; }
       return a('PATCH','/api/collections/'+encodeURIComponent(ad), { fields:(c.fields||[]).concat(eksik) })
         .then(function(){ yazLog('+ '+ad+': '+eksik.map(function(f){ return f.name; }).join(', ')+' eklendi'); });
     });
@@ -565,6 +607,11 @@ function kurulumYap(){
     // Elektrik besleme bilgisi (QR kartinda gorunur): motorlar ve kompresorler
     var B=BESLEME_ALANLARI.map(function(x){ return { name:x.k, type:'text', max:200 }; });
     return alanEkle('tagler', B).then(function(){ return alanEkle('kompresorler', B); });
+  }).then(function(){
+    // Motor bilgisi + etiket (plaka) fotograflari (QR kartinda gorunur). kw / rulman alanlari tabloda zaten var.
+    var M=MOTOR_ALANLARI.filter(function(x){ return !x.hazir; }).map(function(x){ return { name:x.k, type:'text', max:200 }; });
+    M.push({ name:'motor_etiket', type:'file', maxSelect:6, maxSize:15728640, mimeTypes:['image/jpeg','image/png','image/webp','image/heic'], thumbs:['480x0'] });
+    return alanEkle('tagler', M);
   }).then(function(){
     // Motor kartinda (termal-tag.html) bakim gecmisi gorunsun: tagin QR anahtariyla salt okuma
     return getir('tagler').then(function(c){
@@ -912,13 +959,14 @@ GORUNUMLER.tagDetay=function(p){
     if(GORUNUM.v!=='tagDetay'||GORUNUM.p.id!==p.id) return;
     TAG={ t:d.t, unite:p.unite, kayitlar:d.kayitlar, sicaklik:d.sicaklik };
     var t=d.t; baslik(t.ad);
-    var bilgi=[['Ünite',p.unite],['Güç',dolu(t.kw)?sayiYaz(t.kw)+' kW':''],['Rulman ön',t.rulman_on],['Rulman arka',t.rulman_arka],
+    var bilgi=[['Ünite',p.unite],
       ['Son sıcaklık',d.sicaklik?sayiYaz(d.sicaklik.sicaklik)+' °C'+(dolu(d.sicaklik.ortam)?' (ortam '+sayiYaz(d.sicaklik.ortam)+')':'')+' · '+tarihYaz(d.sicaklik.olcum_tarihi):'']].filter(function(x){ return x[1]; });
     var sonYag=d.kayitlar.filter(function(k){ return k.tur==='Yağlama'; })[0];
     var sonraki=d.kayitlar.filter(function(k){ return k.sonraki_tarih; }).map(function(k){ return k.sonraki_tarih; }).sort().reverse()[0];
-    var h=kurulumUyarisi()+'<div class="kart"><div class="kh">Motor</div><dl>'+bilgi.map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+
+    var h=kurulumUyarisi()+'<div class="kart"><div class="kh">Durum</div><dl>'+bilgi.map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+
       (sonYag?'<dt>Son yağlama</dt><dd>'+esc(tarihYaz(sonYag.tarih))+(dolu(sonYag.miktar_gr)?' · '+sayiYaz(sonYag.miktar_gr)+' gr':'')+'</dd>':'')+
       (sonraki?'<dt>Planlı iş</dt><dd style="color:'+(gunFark(sonraki)<0?'var(--red)':gunFark(sonraki)<=14?'var(--yellow)':'var(--text)')+'">'+esc(tarihYaz(sonraki))+'</dd>':'')+'</dl></div>';
+    h+=motorBilgiBolumu(t);
     h+=beslemeBolumu(t,'tagler');
     var kapali=KURULUM_TAMAM===false?' disabled':'';
     h+='<a class="btn btn-g btn-t" style="margin-bottom:8px;text-decoration:none;color:var(--accent);border-color:var(--accent)" href="'+TERMAL_URL+'?unite='+encodeURIComponent(p.unite)+'&tag='+encodeURIComponent(t.ad)+'">&#127777;&#xFE0E; Sıcaklık ölçümü gir (Termal Takip)</a>';
