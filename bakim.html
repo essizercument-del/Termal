@@ -692,6 +692,9 @@ function kurulumYap(){
     M.push({ name:'motor_etiket', type:'file', maxSelect:6, maxSize:15728640, mimeTypes:['image/jpeg','image/png','image/webp','image/heic'], thumbs:['480x0'] });
     return alanEkle('tagler', M);
   }).then(function(){
+    // Ekipman (kompresor/chiller) etiket (plaka) fotograflari
+    return alanEkle('kompresorler', [{ name:'etiket_foto', type:'file', maxSelect:6, maxSize:15728640, mimeTypes:['image/jpeg','image/png','image/webp','image/heic'], thumbs:['480x0'] }]);
+  }).then(function(){
     // Motor kartinda (termal-tag.html) bakim gecmisi gorunsun: tagin QR anahtariyla salt okuma
     return getir('tagler').then(function(c){
       var var_=(c.fields||[]).some(function(f){ return f.name==='qr_token'; });
@@ -728,6 +731,7 @@ function kmpDurum(k, son, sonOlc){
   if(r.baslik.indexOf('Son bakım')!==0) r.alt.unshift('Son bakım: '+tarihYaz(son.tarih));
   return r;
 }
+var ETIKET_FOTO_VAR=false; // kompresorler tablosunda etiket_foto alani var mi (yeni ekipman formu icin)
 GORUNUMLER.kmpListe=function(){
   baslik('Ekipmanlar');
   Promise.all([
@@ -738,6 +742,7 @@ GORUNUMLER.kmpListe=function(){
   ]).then(function(r){
     if(GORUNUM.v!=='kmpListe') return;
     var kmp=r[0], sonB={}, sonO={}, acik={};
+    if(kmp.length) ETIKET_FOTO_VAR=('etiket_foto' in kmp[0]);
     r[1].forEach(function(b){ if(!sonB[b.kompresor]) sonB[b.kompresor]=b; });
     r[2].forEach(function(o){ if(!sonO[o.kompresor] && dolu(o.calisma_saati)) sonO[o.kompresor]=o; });
     r[3].forEach(function(n){ acik[n.kompresor]=(acik[n.kompresor]||0)+1; });
@@ -767,7 +772,8 @@ function kmpForm(id){
       girdi('fAd','Ad',k.ad)+'<div class="iki">'+girdi('fMarka','Marka',k.marka)+girdi('fModel','Model',k.model)+'</div>'+
       '<div class="iki">'+girdi('fSeri','Seri no',k.seri_no)+sayiGirdi('fKw','Güç (kW)',k.guc_kw)+'</div>'+
       '<div class="iki">'+girdi('fKonum','Konum',k.konum)+sayiGirdi('fPeriyot','Bakım periyodu (saat)',k.bakim_periyodu_saat)+'</div>'+
-      '<div class="fg"><label class="fl">Not</label><textarea class="fi" id="fNot">'+esc(k.notlar||'')+'</textarea></div>'+
+      ('etiket_foto' in k || (!id && ETIKET_FOTO_VAR) ? dosyaAlani(k,'etiket_foto','Etiket (plaka) fotoğrafı','image/*') : (id?'<p class="ipucu">Etiket fotoğrafı ekleyebilmek için bir kez <b>&#9881; Ayarlar → Kurulum</b>\'u tekrar çalıştır.</p>':''))+
+      '<div class="fg"><label class="fl">Not</label><textarea class="fi" id="fNot" rows="5" placeholder="Etiketteki diğer bilgiler: gerilim, max akım, gaz, şarj…">'+esc(k.notlar||'')+'</textarea></div>'+
       kaydetBtn('kmpKaydet('+(id?"'"+id+"'":'')+')'));
   }).catch(hataGoster);
 }
@@ -779,7 +785,7 @@ function kmpKaydet(id){
   if($('fEkTur')) b.tur=deger('fEkTur');
   if(!id) b.kod=kod;
   kaydediliyor(true);
-  kayitYaz('kompresorler', id, b, null, [], (id?(KMP&&KMP.k.kod)||'Kompresör':kod)+' · kompresör bilgisi')
+  kayitYaz('kompresorler', id, b, $('fDosya')?'fDosya':null, silinecekDosyalar(), (id?(KMP&&KMP.k.kod)||'Kompresör':kod)+' · ekipman bilgisi', 'etiket_foto')
     .then(function(r){ kayitSonucu(r); if(id) ciz(GORUNUM); else if(r.kuyrukta) git('kmpListe',{},false,true); else git('kmpDetay',{id:r.id}); })
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
@@ -807,7 +813,7 @@ GORUNUMLER.kmpDetay=function(p){
     var bilgi=[['Tür',k.tur],['Ad',k.ad],['Marka / model',[k.marka,k.model].filter(Boolean).join(' ')],['Seri no',k.seri_no],['Güç',dolu(k.guc_kw)?sayiYaz(k.guc_kw)+' kW':''],
       ['Periyot',dolu(k.bakim_periyodu_saat)?sayiYaz(k.bakim_periyodu_saat,0)+' saat':''],['Konum',k.konum],['Not',k.notlar]].filter(function(x){ return x[1]; });
     h+='<div class="kart"><div class="kh" style="display:flex;justify-content:space-between;align-items:center">Makine<button class="btn btn-g btn-k" onclick="kmpForm(\''+k.id+'\')">Düzenle</button></div>'+
-      (bilgi.length?'<dl>'+bilgi.map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl>':'<span class="ipucu">Bilgi girilmemiş.</span>')+'</div>';
+      (bilgi.length?'<dl>'+bilgi.map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd style="white-space:pre-line">'+esc(x[1])+'</dd>'; }).join('')+'</dl>':(Array.isArray(k.etiket_foto)&&k.etiket_foto.length?'':'<span class="ipucu">Bilgi girilmemiş.</span>'))+dosyaHtml(k,'etiket_foto')+'</div>';
     h+=beslemeBolumu(k,'kompresorler');
     var kapali=KURULUM_TAMAM===false?' disabled':'';
     h+='<div class="satir-btn"><button class="btn btn-p" onclick="bakimForm()">+ Bakım</button><button class="btn btn-p"'+kapali+' onclick="olcumForm()">+ Ölçüm</button><button class="btn btn-p"'+kapali+' onclick="notForm()">+ Arıza/Not</button></div>';

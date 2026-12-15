@@ -250,10 +250,15 @@
     var bilgi = [["Tür", k.tur && k.tur !== "Hava kompresörü" ? k.tur : ""], ["Marka", k.marka], ["Model", k.model], ["Seri no", k.seri_no],
       ["Güç", k.guc_kw ? sayi(k.guc_kw) + " kW" : ""], ["Bakım periyodu", k.bakim_periyodu_saat ? sayi(k.bakim_periyodu_saat) + " saat" : ""],
       ["Konum", k.konum], ["Not", k.notlar]].filter(function (x) { return x[1]; });
-    if (bilgi.length) {
-      html += '<section class="card"><h2>Makine bilgisi</h2><dl>' + bilgi.map(function (x) {
-        return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>";
-      }).join("") + "</dl></section>";
+    var etFoto = Array.isArray(k.etiket_foto) ? k.etiket_foto : [];
+    if (bilgi.length || etFoto.length) {
+      html += '<section class="card"><h2>Makine bilgisi</h2>' + (bilgi.length ? "<dl>" + bilgi.map(function (x) {
+        return "<dt>" + esc(x[0]) + '</dt><dd style="white-space:pre-line">' + esc(x[1]) + "</dd>";
+      }).join("") + "</dl>" : "") +
+      (etFoto.length ? '<div class="dosyalar">' + etFoto.map(function (f) {
+        var u = "/api/files/" + encodeURIComponent(k.collectionId) + "/" + encodeURIComponent(k.id) + "/" + encodeURIComponent(f);
+        return '<a href="' + u + '" target="_blank" rel="noopener"><img loading="lazy" alt="Etiket" src="' + u + '?thumb=480x0"></a>';
+      }).join("") + "</div>" : "") + "</section>";
     }
 
     // Bakım geçmişi
