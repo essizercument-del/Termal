@@ -110,7 +110,7 @@ textarea.fi{min-height:78px;resize:vertical}
 <div id="ust"><button id="geri" onclick="history.back()">&#8592; Geri</button><div id="baslik">Bakım Takip</div><button id="kuyrukBtn" onclick="kuyrukGoster()"></button><button id="ayarBtn" title="Ayarlar" onclick="git('ayar')">&#9881;</button></div>
 <div id="icerik"></div>
 <nav id="alt">
-  <button id="nKmp" onclick="git('kmpListe',{},true,true)"><b>&#9881;&#xFE0E;</b>KOMPRESÖR</button>
+  <button id="nKmp" onclick="git('kmpListe',{},true,true)"><b>&#9881;&#xFE0E;</b>EKİPMAN</button>
   <button id="nMot" onclick="git('uniteListe',{},true,true)"><b>&#9889;&#xFE0E;</b>MOTOR</button>
 </nav>
 <div id="perde" onclick="if(event.target===this)modalKapat()"><div id="modal"></div></div>
@@ -192,6 +192,62 @@ function beslemeGirdileri(r){
   return BESLEME_ALANLARI.map(function(x){ return girdi('b_'+x.k, x.ad, r[x.k], 'text', ' placeholder="'+esc(x.ornek)+'"'); }).join('');
 }
 function beslemeOku(){ var o={}; BESLEME_ALANLARI.forEach(function(x){ o[x.k]=deger('b_'+x.k); }); return o; }
+// ─── Ekipman turleri (kompresorler tablosu): chiller'in kendi olcum formu ve parca listesi var ───
+var EKIPMAN_TURLERI = ["Hava kompresörü","Chiller","Kurutucu","Diğer"];
+function chillerMi(k){ return !!(k && k.tur==='Chiller'); }
+var CHILLER_PARCALAR = ["Kondenser boru temizliği","Evaporatör temizliği","Gaz şarjı","Filtre drier","Yağ","Yağ filtresi","Soğutma kulesi bakımı","Kontaktör / elektrik","Sensör","Diğer"];
+function parcaListesi(k){ return chillerMi(k) ? CHILLER_PARCALAR : PARCALAR; }
+// Chiller olcumu: genel + her devre (Ckt1 / Ckt2) icin ayni alanlar. hesap:true olanlar formda yok, programca hesaplanir.
+var CHILLER_GENEL = [
+  { k:'ch_set', ad:'Set değeri (Active Chilled Water Setpoint)', kisa:'Set', birim:'°C' },
+  { k:'ch_giris', ad:'Soğutulan su giriş (Evap Ent)', kisa:'Su giriş', birim:'°C' },
+  { k:'ch_cikis', ad:'Soğutulan su çıkış (Evap Lvg)', kisa:'Su çıkış', birim:'°C' },
+  { k:'ch_debi', ad:'Su debisi (debimetre)', kisa:'Debi', birim:'m³/h' },
+  { k:'ch_dis_hava', ad:'Dış hava sıcaklığı (Outdoor Air) — hava soğutmalı', kisa:'Dış hava', birim:'°C' },
+  { k:'ch_saat', ad:'Chiller çalışma saati (Chiller Running Time)', kisa:'Chiller saat', birim:'h', tam:true }
+];
+function chillerDevre(n){ var d='d'+n+'_'; return [
+  { k:d+'kond_app', ad:'Kondenser approach — kirlilik (Cond Approach Temp)', kisa:'D'+n+' kond. app.', birim:'°C', devre:n },
+  { k:d+'yogusma', ad:'Yoğuşma sıcaklığı (Cond Sat Rfgt Temp) — hava soğutmalı', kisa:'D'+n+' yoğuşma', birim:'°C', devre:n },
+  { k:d+'evap_app', ad:'Evaporatör approach (Evap Approach Temp)', kisa:'D'+n+' evap. app.', birim:'°C', devre:n },
+  { k:d+'l1', ad:'Akım L1', kisa:'D'+n+' L1', birim:'A', devre:n, faz:true },
+  { k:d+'l2', ad:'Akım L2', kisa:'D'+n+' L2', birim:'A', devre:n, faz:true },
+  { k:d+'l3', ad:'Akım L3', kisa:'D'+n+' L3', birim:'A', devre:n, faz:true },
+  { k:d+'saat', ad:'Çalışma saati — kompresör '+n+'A / tek (Running Time)', kisa:'D'+n+' saat', birim:'h', tam:true, devre:n },
+  { k:d+'kalkis', ad:'Kalkış sayısı — kompresör '+n+'A / tek (Starts)', kisa:'D'+n+' kalkış', birim:'adet', tam:true, devre:n },
+  { k:d+'saat_b', ad:'Çalışma saati — kompresör '+n+'B (varsa)', kisa:'D'+n+'B saat', birim:'h', tam:true, devre:n },
+  { k:d+'kalkis_b', ad:'Kalkış sayısı — kompresör '+n+'B (varsa)', kisa:'D'+n+'B kalkış', birim:'adet', tam:true, devre:n }
+]; }
+var CHILLER_HESAP = [
+  { k:'ch_dt', ad:'Su ΔT (giriş − çıkış)', kisa:'ΔT', birim:'K', hesap:true },
+  { k:'ch_kw', ad:'Soğutma gücü (≈ debi × ΔT × 1,163)', kisa:'Güç', birim:'kW', hesap:true, tam:true },
+  { k:'d1_akim', ad:'Devre 1 ortalama akım', kisa:'D1 akım', birim:'A', hesap:true, devre:1 },
+  { k:'d1_dengesizlik', ad:'Devre 1 faz dengesizliği', kisa:'D1 deng.', birim:'%', hesap:true, devre:1 },
+  { k:'d2_akim', ad:'Devre 2 ortalama akım', kisa:'D2 akım', birim:'A', hesap:true, devre:2 },
+  { k:'d2_dengesizlik', ad:'Devre 2 faz dengesizliği', kisa:'D2 deng.', birim:'%', hesap:true, devre:2 }
+];
+var CHILLER_ALANLARI = CHILLER_GENEL.concat(chillerDevre(1), chillerDevre(2));
+// Hesaplanan degerleri olcum kaydina ekler (kaydedilmez, sadece gosterim/grafik icin)
+function chillerHesapla(o){
+  var r={}; Object.keys(o).forEach(function(k){ r[k]=o[k]; });
+  if(dolu(o.ch_giris) && dolu(o.ch_cikis)){ r.ch_dt=Math.round((o.ch_giris-o.ch_cikis)*10)/10; if(dolu(o.ch_debi) && r.ch_dt>0) r.ch_kw=Math.round(o.ch_debi*r.ch_dt*1.163); }
+  [1,2].forEach(function(n){
+    if(!dolu(o['d'+n+'_kond_app']) && dolu(o['d'+n+'_yogusma']) && dolu(o.ch_dis_hava)){
+      r['d'+n+'_kond_app']=Math.round((o['d'+n+'_yogusma']-o.ch_dis_hava)*10)/10; r['d'+n+'_kond_hesap']=true; }
+  });
+  [1,2].forEach(function(n){
+    var l=[o['d'+n+'_l1'],o['d'+n+'_l2'],o['d'+n+'_l3']].filter(dolu);
+    if(l.length===3){ var ort=(l[0]+l[1]+l[2])/3; r['d'+n+'_akim']=Math.round(ort*10)/10;
+      r['d'+n+'_dengesizlik']=Math.round(Math.max.apply(null,l.map(function(x){ return Math.abs(x-ort); }))/ort*1000)/10; }
+  });
+  var sa=[o.ch_saat,o.d1_saat,o.d2_saat,o.d1_saat_b,o.d2_saat_b].filter(dolu); if(sa.length) r.calisma_saati=Math.max.apply(null,sa); // bakim saati hesabi icin
+  return r;
+}
+function olcumColl(){ return chillerMi(KMP&&KMP.k) ? 'chiller_olcumleri' : 'kompresor_olcumleri'; }
+function olcumAlanlari(hesapDahil){ return chillerMi(KMP&&KMP.k) ? (hesapDahil?CHILLER_ALANLARI.concat(CHILLER_HESAP):CHILLER_ALANLARI) : OLCUM_ALANLARI; }
+// Devre durmussa o devrenin degerleri grafige girmez
+function devreDuruyor(o,a){ return a && a.devre && o['d'+a.devre+'_durum']==='Duruyor'; }
+
 var OLCUM_ALANLARI = [
   { k:'calisma_saati', ad:'Çalışma saati', kisa:'Çalışma', birim:'h', tam:true },
   { k:'yuk_saati', ad:'Yükte saat', kisa:'Yük', birim:'h', tam:true },
@@ -510,7 +566,7 @@ GORUNUMLER.ayar=function(){
   yaz(yuklemeKarti()+'<div class="kart"><div class="kh">Bağlantı</div><dl><dt>Adres</dt><dd>'+esc(pbUrl())+'</dd><dt>Oturum</dt><dd>'+(token()?'<span style="color:var(--green)">açık</span>':'kapalı')+'</dd></dl>'+
     (token()?'<button class="btn btn-d btn-t" style="margin-top:12px" onclick="cikisYap()">Çıkış yap</button>':'')+'</div>'+
     '<div class="kart"><div class="kh">Kurulum (bir kez)</div>'+
-    '<p style="line-height:1.6;margin-bottom:8px">NAS\'ta yeni tabloları açar: <b>kompresor_olcumleri</b>, <b>kompresor_notlari</b>, <b>motor_bakim</b>. '+
+    '<p style="line-height:1.6;margin-bottom:8px">NAS\'ta yeni tabloları açar: <b>kompresor_olcumleri</b>, <b>chiller_olcumleri</b>, <b>kompresor_notlari</b>, <b>motor_bakim</b>. '+
     'Kompresör tablolarına users hesabıyla yazma izni verir (QR kartları eskisi gibi salt okunur kalır) ve users tablosunda dışarıdan yeni hesap açılmasını kapatır. '+
     'Mevcut kayıtlara dokunmaz, tekrar çalıştırmak sorun yaratmaz.</p>'+
     '<p class="ipucu" style="margin-bottom:10px">PocketBase <b>admin (superuser)</b> bilgileriyle çalışır. Admin girişi yalnızca bu işlem için kullanılır, saklanmaz.</p>'+
@@ -608,6 +664,29 @@ function kurulumYap(){
     var B=BESLEME_ALANLARI.map(function(x){ return { name:x.k, type:'text', max:200 }; });
     return alanEkle('tagler', B).then(function(){ return alanEkle('kompresorler', B); });
   }).then(function(){
+    // Ekipman turu (Hava kompresoru / Chiller / ...) + chiller olcum tablosu + chiller bakim parcalari
+    return alanEkle('kompresorler', [{ name:'tur', type:'text', max:40 }]).then(function(){ return getir('kompresorler'); }).then(function(kc){
+      var QR=AUTH+' || kompresor.qr_token = @request.headers.x_qr_token';
+      var f=[{ name:'kompresor', type:'relation', required:true, collectionId:kc.id, cascadeDelete:false, maxSelect:1 },{ name:'olcum_tarihi', type:'date', required:true },
+        { name:'d1_durum', type:'text', max:20 },{ name:'d2_durum', type:'text', max:20 },{ name:'aciklama', type:'text', max:2000 }];
+      CHILLER_ALANLARI.forEach(function(a){ f.push(a.tam ? { name:a.k, type:'number', onlyInt:true, min:0 } : { name:a.k, type:'number' }); });
+      return koleksiyonAc({ name:'chiller_olcumleri', type:'base', listRule:QR, viewRule:QR, createRule:AUTH, updateRule:AUTH, deleteRule:AUTH,
+        fields:f.concat(autodate), indexes:['CREATE INDEX idx_chiller_olcum ON chiller_olcumleri (kompresor, olcum_tarihi)'] })
+        .then(function(){ return alanEkle('chiller_olcumleri', f.filter(function(x){ return x.type==='number'; })); }); // sonradan eklenen alanlar
+    }).then(function(){
+      // bakim_kayitlari.degisen_parcalar secim listesine chiller parcalarini ekle
+      return getir('bakim_kayitlari').then(function(c){
+        if(!c){ yazLog('! bakim_kayitlari bulunamadı'); return; }
+        var deg=false, fields=(c.fields||[]).map(function(fl){
+          if(fl.name!=='degisen_parcalar') return fl;
+          var v=(fl.values||[]).slice(); CHILLER_PARCALAR.forEach(function(x){ if(v.indexOf(x)<0){ v.push(x); deg=true; } });
+          var y={}; Object.keys(fl).forEach(function(k){ y[k]=fl[k]; }); y.values=v; y.maxSelect=Math.max(fl.maxSelect||1, v.length); return y;
+        });
+        if(!deg){ yazLog('✓ bakim_kayitlari: chiller parçaları zaten var'); return; }
+        return a('PATCH','/api/collections/bakim_kayitlari',{ fields:fields }).then(function(){ yazLog('+ bakim_kayitlari: chiller parçaları eklendi'); });
+      });
+    });
+  }).then(function(){
     // Motor bilgisi + etiket (plaka) fotograflari (QR kartinda gorunur). kw / rulman alanlari tabloda zaten var.
     var M=MOTOR_ALANLARI.filter(function(x){ return !x.hazir; }).map(function(x){ return { name:x.k, type:'text', max:200 }; });
     M.push({ name:'motor_etiket', type:'file', maxSelect:6, maxSize:15728640, mimeTypes:['image/jpeg','image/png','image/webp','image/heic'], thumbs:['480x0'] });
@@ -650,7 +729,7 @@ function kmpDurum(k, son, sonOlc){
   return r;
 }
 GORUNUMLER.kmpListe=function(){
-  baslik('Kompresörler');
+  baslik('Ekipmanlar');
   Promise.all([
     tumu('kompresorler','','kod'),
     tumu('bakim_kayitlari','','-tarih,-created','id,kompresor,tarih,calisma_saati,sonraki_bakim_saat,sonraki_bakim_tarih'),
@@ -668,11 +747,12 @@ GORUNUMLER.kmpListe=function(){
       var d=kmpDurum(k, sonB[k.id], sonO[k.id]);
       h+='<div class="liste-oge" onclick="git(\'kmpDetay\',{id:\''+k.id+'\'})"><div class="nokta '+d.sinif+'"></div><div class="ana">'+
         '<div class="ad">'+esc(k.kod)+(k.ad?' <span style="color:var(--mid);font-weight:600">· '+esc(k.ad)+'</span>':'')+'</div>'+
+        (k.tur&&k.tur!=='Hava kompresörü'?'<span class="rozet">'+esc(k.tur)+'</span>':'')+
         '<div class="acik">'+esc(d.baslik)+(k.konum?' · '+esc(k.konum):'')+'</div>'+
         (acik[k.id]?'<span class="rozet kirmizi">'+acik[k.id]+' açık arıza/not</span>':'')+
         '</div><div class="ok-sag">&#8250;</div></div>';
     });
-    if(KURULUM_TAMAM!==false) h+='<button class="btn btn-g btn-t" onclick="kmpForm()">+ Kompresör ekle</button>';
+    if(KURULUM_TAMAM!==false) h+='<button class="btn btn-g btn-t" onclick="kmpForm()">+ Ekipman ekle</button>';
     yaz(h);
   }).catch(function(e){ hataGoster(e); yaz('<div class="kart bos">Liste alınamadı.<br>'+esc(e.message)+'</div>'); });
 };
@@ -680,9 +760,10 @@ GORUNUMLER.kmpListe=function(){
 function kmpForm(id){
   var p = id ? api('GET','/api/collections/kompresorler/records/'+id) : Promise.resolve({});
   p.then(function(k){
-    modalAc('<div class="mb">'+(id?'Kompresörü düzenle':'Yeni kompresör')+'</div>'+
-      girdi('fKod','Kod (QR\'da görünür, örn. KMP-01)',k.kod,'text',id?' readonly style="opacity:.6"':' autocapitalize="characters"')+
+    modalAc('<div class="mb">'+(id?'Ekipmanı düzenle':'Yeni ekipman')+'</div>'+
+      girdi('fKod','Kod (QR\'da görünür, örn. KMP-01, CH-01)',k.kod,'text',id?' readonly style="opacity:.6"':' autocapitalize="characters"')+
       (id?'<p class="ipucu" style="margin:-6px 0 10px">Kod, basılmış QR etiketlerinde yazılı olduğu için değiştirilemez.</p>':'')+
+      ('tur' in k || !id ? '<div class="fg"><label class="fl">Tür</label>'+secim('fEkTur',EKIPMAN_TURLERI,k.tur||'Hava kompresörü')+'</div>' : '')+
       girdi('fAd','Ad',k.ad)+'<div class="iki">'+girdi('fMarka','Marka',k.marka)+girdi('fModel','Model',k.model)+'</div>'+
       '<div class="iki">'+girdi('fSeri','Seri no',k.seri_no)+sayiGirdi('fKw','Güç (kW)',k.guc_kw)+'</div>'+
       '<div class="iki">'+girdi('fKonum','Konum',k.konum)+sayiGirdi('fPeriyot','Bakım periyodu (saat)',k.bakim_periyodu_saat)+'</div>'+
@@ -695,6 +776,7 @@ function kmpKaydet(id){
   if(!id && !/^[A-Za-z0-9_-]{1,30}$/.test(kod)){ tost('Kod sadece harf, rakam, - ve _ içerebilir','hata'); return; }
   var b={ ad:deger('fAd'), marka:deger('fMarka'), model:deger('fModel'), seri_no:deger('fSeri'), guc_kw:sayi(deger('fKw'))||0,
           konum:deger('fKonum'), bakim_periyodu_saat:Math.round(sayi(deger('fPeriyot'))||0), notlar:deger('fNot') };
+  if($('fEkTur')) b.tur=deger('fEkTur');
   if(!id) b.kod=kod;
   kaydediliyor(true);
   kayitYaz('kompresorler', id, b, null, [], (id?(KMP&&KMP.k.kod)||'Kompresör':kod)+' · kompresör bilgisi')
@@ -707,18 +789,22 @@ var KMP=null; // { k, bakim, olcum, notlar }
 GORUNUMLER.kmpDetay=function(p){
   var sekme=p.sekme||'bakim';
   Promise.all([
-    api('GET','/api/collections/kompresorler/records/'+p.id),
+    api('GET','/api/collections/kompresorler/records/'+p.id).then(function(k){
+      // Chiller ise olcumler kendi tablosundan gelir
+      return tumu(chillerMi(k)?'chiller_olcumleri':'kompresor_olcumleri','kompresor='+q(p.id),'-olcum_tarihi')
+        .catch(function(e){ if(e.status===404){ KURULUM_TAMAM=false; return []; } throw e; })
+        .then(function(o){ return { k:k, o:chillerMi(k)?o.map(chillerHesapla):o }; });
+    }),
     tumu('bakim_kayitlari','kompresor='+q(p.id),'-tarih,-created'),
-    tumu('kompresor_olcumleri','kompresor='+q(p.id),'-olcum_tarihi').catch(function(e){ if(e.status===404){ KURULUM_TAMAM=false; return []; } throw e; }),
     tumu('kompresor_notlari','kompresor='+q(p.id),'-tarih,-created').catch(function(e){ if(e.status===404) return []; throw e; })
   ]).then(function(r){
     if(GORUNUM.v!=='kmpDetay'||GORUNUM.p.id!==p.id) return;
-    KMP={ k:r[0], bakim:r[1], olcum:r[2], notlar:r[3] };
+    KMP={ k:r[0].k, bakim:r[1], olcum:r[0].o, notlar:r[2] };
     var k=KMP.k; baslik(k.kod);
     var sonOlc=null; KMP.olcum.some(function(o){ if(dolu(o.calisma_saati)){ sonOlc=o; return true; } });
     var d=kmpDurum(k, KMP.bakim[0], sonOlc);
     var h=kurulumUyarisi()+'<div class="durum '+d.sinif+'"><div class="nokta '+d.sinif+'"></div><div><b>'+esc(d.baslik)+'</b><span>'+d.alt.map(esc).join('<br>')+'</span></div></div>';
-    var bilgi=[['Ad',k.ad],['Marka / model',[k.marka,k.model].filter(Boolean).join(' ')],['Seri no',k.seri_no],['Güç',dolu(k.guc_kw)?sayiYaz(k.guc_kw)+' kW':''],
+    var bilgi=[['Tür',k.tur],['Ad',k.ad],['Marka / model',[k.marka,k.model].filter(Boolean).join(' ')],['Seri no',k.seri_no],['Güç',dolu(k.guc_kw)?sayiYaz(k.guc_kw)+' kW':''],
       ['Periyot',dolu(k.bakim_periyodu_saat)?sayiYaz(k.bakim_periyodu_saat,0)+' saat':''],['Konum',k.konum],['Not',k.notlar]].filter(function(x){ return x[1]; });
     h+='<div class="kart"><div class="kh" style="display:flex;justify-content:space-between;align-items:center">Makine<button class="btn btn-g btn-k" onclick="kmpForm(\''+k.id+'\')">Düzenle</button></div>'+
       (bilgi.length?'<dl>'+bilgi.map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+'</dl>':'<span class="ipucu">Bilgi girilmemiş.</span>')+'</div>';
@@ -787,7 +873,7 @@ function bakimForm(id){
     '<div class="iki">'+girdi('fFirma','Firma',yeni&&onceki?onceki.firma:r.firma)+girdi('fTek','Teknisyen',r.teknisyen)+'</div>'+
     sayiGirdi('fSaat','Çalışma saati (sayaç)',saat)+
     '<div class="fg"><label class="fl">Yapılan iş</label><textarea class="fi" id="fIs">'+esc(r.yapilan_is||'')+'</textarea></div>'+
-    '<div class="fg"><label class="fl">Değişen parçalar</label><div class="cipler">'+PARCALAR.map(function(x){
+    '<div class="fg"><label class="fl">'+(chillerMi(KMP.k)?'Yapılan işler / parçalar':'Değişen parçalar')+'</label><div class="cipler">'+parcaListesi(KMP.k).map(function(x){
       return '<label><input type="checkbox" class="fParca" value="'+esc(x)+'"'+(secili.indexOf(x)>=0?' checked':'')+'>'+esc(x)+'</label>'; }).join('')+'</div></div>'+
     '<div class="iki">'+sayiGirdi('fSonSaat','Sonraki bakım (saat)',r.sonraki_bakim_saat)+girdi('fSonTarih','Sonraki bakım tarihi',gunInput(r.sonraki_bakim_tarih),'date')+'</div>'+
     (dolu(KMP.k.bakim_periyodu_saat)?'<p class="ipucu" style="margin:-6px 0 10px">Boş bırakırsan sonraki bakım saati = çalışma saati + '+sayiYaz(KMP.k.bakim_periyodu_saat,0)+' olarak hesaplanır.</p>':'')+
@@ -809,12 +895,14 @@ function bakimKaydet(id){
 
 // ─── Olcumler ───
 function olcumSekme(){
-  if(!KMP.olcum.length) return '<div class="kart bos">Ölçüm yok. Periyodik okumaları (sayaç, basınç, sıcaklık, akım) buradan gir.</div>';
-  var metrik=GORUNUM.p.metrik||'cikis_sicaklik';
-  var varOlan=OLCUM_ALANLARI.filter(function(a){ return KMP.olcum.some(function(o){ return dolu(o[a.k]); }); });
+  var ch=chillerMi(KMP.k);
+  if(!KMP.olcum.length) return '<div class="kart bos">Ölçüm yok. '+(ch?'Chiller ekranından ve debimetreden okuduğun değerleri':'Periyodik okumaları (sayaç, basınç, sıcaklık, akım)')+' buradan gir.</div>';
+  var metrik=GORUNUM.p.metrik||(ch?'d1_kond_app':'cikis_sicaklik');
+  var varOlan=olcumAlanlari(true).filter(function(a){ return !a.faz; }).filter(function(a){ return KMP.olcum.some(function(o){ return dolu(o[a.k]); }); });
   if(!varOlan.some(function(a){ return a.k===metrik; }) && varOlan.length) metrik=varOlan[0].k;
   var h='<div class="kart"><div class="kh">Trend</div><select class="fi" onchange="GORUNUM.p.metrik=this.value;history.replaceState(GORUNUM,\'\');$(\'grafikKap\').innerHTML=grafik(this.value)">'+
-    varOlan.map(function(a){ return '<option value="'+a.k+'"'+(a.k===metrik?' selected':'')+'>'+esc(a.ad)+' ('+a.birim+')</option>'; }).join('')+'</select><div id="grafikKap">'+grafik(metrik)+'</div></div>';
+    varOlan.map(function(a){ return '<option value="'+a.k+'"'+(a.k===metrik?' selected':'')+'>'+esc((a.devre&&!a.hesap?'Devre '+a.devre+' · ':'')+a.ad)+' ('+a.birim+')</option>'; }).join('')+'</select><div id="grafikKap">'+grafik(metrik)+'</div></div>';
+  if(ch) return h+chillerListe();
   h+='<div class="kart"><div class="kh">Ölçümler</div><div class="tablo-kap"><table class="olc-tablo"><tr><th>Tarih</th>'+OLCUM_ALANLARI.map(function(a){ return '<th>'+a.kisa+'</th>'; }).join('')+'</tr>'+
     KMP.olcum.map(function(o){
       return '<tr onclick="olcumForm(\''+o.id+'\')"><td>'+esc(tarihSaatYaz(o.olcum_tarihi))+(o.aciklama?' &#9998;':'')+'</td>'+OLCUM_ALANLARI.map(function(a){
@@ -823,8 +911,9 @@ function olcumSekme(){
   return h;
 }
 function grafik(k){
-  var a=OLCUM_ALANLARI.filter(function(x){ return x.k===k; })[0];
-  var nok=KMP.olcum.filter(function(o){ return dolu(o[k]) && pbOku(o.olcum_tarihi); }).map(function(o){ return { t:pbOku(o.olcum_tarihi).getTime(), v:o[k] }; }).sort(function(x,y){ return x.t-y.t; });
+  var a=olcumAlanlari(true).filter(function(x){ return x.k===k; })[0];
+  if(!a) return '';
+  var nok=KMP.olcum.filter(function(o){ return dolu(o[k]) && pbOku(o.olcum_tarihi) && !devreDuruyor(o,a); }).map(function(o){ return { t:pbOku(o.olcum_tarihi).getTime(), v:o[k] }; }).sort(function(x,y){ return x.t-y.t; });
   if(nok.length<2) return '<div class="bos">Grafik için en az 2 ölçüm gerekli.</div>';
   var W=600,H=220,L=46,R=12,T=14,B=30;
   var t0=nok[0].t, t1=nok[nok.length-1].t; if(t1===t0) t1=t0+1;
@@ -841,31 +930,65 @@ function grafik(k){
   s+='<text x="'+Math.min(x(son.t),W-R-4)+'" y="'+Math.max(y(son.v)-8,12)+'" fill="#c8d8f0" text-anchor="end" font-weight="bold">'+sayiYaz(son.v,a.tam?0:1)+' '+a.birim+'</text></svg>';
   return s;
 }
+// Chiller olcumleri: her olcum bir kart (tablo cok genis olurdu)
+function chillerListe(){
+  function v(o,k,ond){ return dolu(o[k])?sayiYaz(o[k],ond):'—'; }
+  return '<div class="kart"><div class="kh">Ölçümler</div>'+KMP.olcum.map(function(o){
+    var genel=['Set '+v(o,'ch_set')+' °C','Su '+v(o,'ch_giris')+' → '+v(o,'ch_cikis')+' °C'+(dolu(o.ch_dt)?' (ΔT '+sayiYaz(o.ch_dt)+')':''),
+      dolu(o.ch_debi)?sayiYaz(o.ch_debi)+' m³/h':'', dolu(o.ch_kw)?'≈ '+sayiYaz(o.ch_kw,0)+' kW':'', dolu(o.ch_dis_hava)?'Dış hava '+v(o,'ch_dis_hava')+' °C':''].filter(Boolean);
+    var devre=[1,2].map(function(n){
+      var d='d'+n+'_', dur=o[d+'durum'];
+      if(dur==='Duruyor') return '<div class="meta">Devre '+n+': <span class="rozet">duruyor</span>'+(dolu(o[d+'saat'])?' · '+v(o,d+'saat',0)+' h':'')+'</div>';
+      var p=[dolu(o[d+'kond_app'])?'Kond. app. '+v(o,d+'kond_app')+' °C'+(o[d+'kond_hesap']?' (yoğuşma − dış hava)':''):'', dolu(o[d+'evap_app'])?'Evap. app. '+v(o,d+'evap_app')+' °C':'',
+        dolu(o[d+'akim'])?v(o,d+'l1')+'/'+v(o,d+'l2')+'/'+v(o,d+'l3')+' A'+(dolu(o[d+'dengesizlik'])?' (deng. %'+sayiYaz(o[d+'dengesizlik'])+')':''):'',
+        dolu(o[d+'saat'])?v(o,d+'saat',0)+' h':'', dolu(o[d+'kalkis'])?v(o,d+'kalkis',0)+' kalkış':'',
+        dolu(o[d+'saat_b'])?n+'B '+v(o,d+'saat_b',0)+' h'+(dolu(o[d+'kalkis_b'])?' / '+v(o,d+'kalkis_b',0)+' kalkış':''):''].filter(Boolean);
+      return p.length?'<div class="meta">Devre '+n+': '+p.map(esc).join(' · ')+'</div>':'';
+    }).join('');
+    return '<div class="kayit" style="cursor:pointer" onclick="olcumForm(\''+o.id+'\')"><div class="ust"><span class="tarih">'+esc(tarihSaatYaz(o.olcum_tarihi))+'</span></div>'+
+      '<div class="meta">'+genel.map(esc).join(' · ')+'</div>'+devre+(o.aciklama?'<div class="metin">'+esc(o.aciklama)+'</div>':'')+'</div>';
+  }).join('')+'<p class="ipucu">Düzenlemek ya da silmek için ölçüme dokun.</p></div>';
+}
+function chillerFormAlanlari(r){
+  function g(a){ return sayiGirdi('o_'+a.k, a.ad+' ('+a.birim+')', r[a.k]); }
+  var h='<div class="kh" style="margin-top:4px">Genel</div><div class="iki">'+CHILLER_GENEL.map(g).join('')+'</div>';
+  [1,2].forEach(function(n){
+    var al=chillerDevre(n);
+    h+='<div class="kh" style="margin-top:6px;display:flex;justify-content:space-between;align-items:center">Devre '+n+' (Ckt'+n+')'+
+      '<select class="fi" id="o_d'+n+'_durum" style="width:auto;padding:6px">'+['','Çalışıyor','Duruyor'].map(function(x){
+        return '<option value="'+x+'"'+((r['d'+n+'_durum']||'')===x?' selected':'')+'>'+(x||'durum —')+'</option>'; }).join('')+'</select></div>'+
+      '<div class="iki">'+al.filter(function(a){ return !a.faz; }).map(g).join('')+'</div>'+
+      '<div class="fg"><label class="fl">Faz akımları L1 / L2 / L3 (A)</label><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">'+
+      al.filter(function(a){ return a.faz; }).map(function(a){ return '<input class="fi" id="o_'+a.k+'" inputmode="decimal" placeholder="'+a.kisa.split(' ').pop()+'" value="'+(dolu(r[a.k])?esc(r[a.k]):'')+'">'; }).join('')+'</div></div>';
+  });
+  return h+'<p class="ipucu">Sadece o chiller\'da olan değerleri gir, diğerleri boş kalır. Hava soğutmalıda kondenser approach ekranda yoksa yoğuşma sıcaklığı ile dış havayı gir, program hesaplar. Duran devre için "Duruyor" seç, grafiğe girmez. Çalışma saatinde "38199:48" ise 38199 yaz.</p>';
+}
 function olcumForm(id){
-  var r=id?kayitBul(KMP.olcum,id):{}, yeni=!id;
+  var r=id?kayitBul(KMP.olcum,id):{}, yeni=!id, ch=chillerMi(KMP.k);
   modalAc('<div class="mb">'+(yeni?'Ölçüm':'Ölçümü düzenle')+' · '+esc(KMP.k.kod)+'</div>'+
     girdi('fZaman','Tarih ve saat',yeni?saatInput(new Date()):saatInput(r.olcum_tarihi),'datetime-local')+
-    '<div class="iki">'+OLCUM_ALANLARI.map(function(a){ return sayiGirdi('o_'+a.k, a.ad+' ('+a.birim+')', r[a.k]); }).join('')+'</div>'+
+    (ch ? chillerFormAlanlari(r) : '<div class="iki">'+OLCUM_ALANLARI.map(function(a){ return sayiGirdi('o_'+a.k, a.ad+' ('+a.birim+')', r[a.k]); }).join('')+'</div>')+
     '<div class="fg"><label class="fl">Not</label><textarea class="fi" id="fNot" style="min-height:50px">'+esc(r.aciklama||'')+'</textarea></div>'+
     '<p class="ipucu">Sadece okuduğun değerleri gir, diğerleri boş kalabilir.</p>'+
     kaydetBtn('olcumKaydet('+(id?"'"+id+"'":'')+')')+
-    (id?'<button class="btn btn-d btn-t" style="margin-top:8px" onclick="silOnay(\''+esc(tarihSaatYaz(r.olcum_tarihi))+' ölçümü\',\'kayitSil(\\\'kompresor_olcumleri\\\',\\\''+id+'\\\')\')">Ölçümü sil</button>':''));
+    (id?'<button class="btn btn-d btn-t" style="margin-top:8px" onclick="silOnay(\''+esc(tarihSaatYaz(r.olcum_tarihi))+' ölçümü\',\'kayitSil(\\\''+olcumColl()+'\\\',\\\''+id+'\\\')\')">Ölçümü sil</button>':''));
 }
 function olcumKaydet(id){
   var z=deger('fZaman'), d=z?new Date(z):null;
   if(!d||isNaN(d)){ tost('Tarih ve saat girin','hata'); return; }
   var b={ kompresor:KMP.k.id, olcum_tarihi:pbYaz(d), aciklama:deger('fNot') }, bos=true;
-  OLCUM_ALANLARI.forEach(function(a){ var v=sayi(deger('o_'+a.k)); if(v!=null){ bos=false; b[a.k]=a.tam?Math.round(v):v; } else b[a.k]=0; });
+  if(chillerMi(KMP.k)){ b.d1_durum=deger('o_d1_durum'); b.d2_durum=deger('o_d2_durum'); }
+  olcumAlanlari(false).forEach(function(a){ var v=sayi(deger('o_'+a.k)); if(v!=null){ bos=false; b[a.k]=a.tam?Math.round(v):v; } else b[a.k]=0; });
   if(bos){ tost('En az bir değer girin','hata'); return; }
-  // Sayac geri gitmesin
-  if(b.calisma_saati){
+  // Sayac geri gitmesin (hava kompresoru)
+  if(b.calisma_saati && !chillerMi(KMP.k)){
     var onceki=KMP.olcum.filter(function(o){ return o.id!==id && dolu(o.calisma_saati) && pbOku(o.olcum_tarihi)<d; })[0];
     if(onceki && b.calisma_saati<onceki.calisma_saati && !olcumKaydet._onay){
       olcumKaydet._onay=true; tost('Çalışma saati önceki ölçümden ('+sayiYaz(onceki.calisma_saati,0)+') küçük. Doğruysa tekrar Kaydet\'e bas.','hata'); return;
     }
   }
   olcumKaydet._onay=false; kaydediliyor(true);
-  kayitYaz('kompresor_olcumleri', id, b, null, [], KMP.k.kod+' · ölçüm '+tarihSaatYaz(b.olcum_tarihi))
+  kayitYaz(olcumColl(), id, b, null, [], KMP.k.kod+' · ölçüm '+tarihSaatYaz(b.olcum_tarihi))
     .then(function(r){ kayitSonucu(r,'Ölçüm kaydedildi'); GORUNUM.p.sekme='olcum'; history.replaceState(GORUNUM,''); ciz(GORUNUM); })
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
