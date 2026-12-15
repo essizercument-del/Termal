@@ -3027,6 +3027,29 @@ function qrSonuc(qrKod){
   // Etiketlerdeki QR tam baglanti tasir: ...sicaklikv9.html?unite=<ad>&tag=<ad>
   // Baska unitenin etiketiyse once o uniteye gecilir, sonra tag acilir.
   var qp=null;
+  // NAS ozet karti etiketi: https://<nas>/termal-tag.html?k=<tag id>&t=<qr token>
+  // Tag ve unite adi PocketBase'den (etiketteki token ile, giris gerekmeden) alinip uygulamada acilir.
+  try{
+    var nk=new URL(qrKod);
+    if(/\/(termal-tag|kompresor)\.html$/.test(nk.pathname)){
+      if(/kompresor\.html$/.test(nk.pathname)){ showToast('Bu bir kompresor etiketi, Bakim Takip ile okutun','warn'); return; }
+      var nkId=nk.searchParams.get('k'), nkTok=nk.searchParams.get('t');
+      if(!nkId){ showToast('Etikette tag bilgisi yok','warn'); return; }
+      showToast('Etiket okunuyor...','warn');
+      var bas={}; if(nkTok) bas['X-QR-Token']=nkTok; if(pbToken()) bas['Authorization']=pbToken();
+      fetch(nk.origin+'/api/collections/tagler/records/'+encodeURIComponent(nkId)+'?expand=unite',{headers:bas,cache:'no-store'})
+        .then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+        .then(function(t){
+          var ua=t.expand&&t.expand.unite?t.expand.unite.ad:'';
+          if(!t.ad||!ua) throw new Error('etiketin tag/unite bilgisi okunamadi');
+          if(fbSafe(ua)!==AKTIF_UNITE){ uniteYukleVeTagAc(ua,t.ad); showToast('Unite aciliyor: '+ua,'success'); return; }
+          if(getTag(t.ad)){ navigate('tag_detail',{tag:t.ad}); showToast('Acildi: '+t.ad,'success'); }
+          else showToast('Tag bu unitede yok: '+t.ad,'warn');
+        })
+        .catch(function(e){ showToast('Etiket okunamadi (NAS baglantisi?): '+e.message,'error'); });
+      return;
+    }
+  }catch(e){}
   try{ var qu=new URL(qrKod); if(qu.searchParams.get('unite')||qu.searchParams.get('tag')) qp={unite:qu.searchParams.get('unite'), tag:qu.searchParams.get('tag')}; }catch(e){}
   if(qp){
     if(qp.unite && fbSafe(qp.unite)!==AKTIF_UNITE){ uniteYukleVeTagAc(qp.unite, qp.tag); showToast('Unite aciliyor: '+qp.unite,'success'); return; }
