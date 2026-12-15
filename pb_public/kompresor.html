@@ -167,8 +167,12 @@
     .then(function (res) {
       var k = res.items && res.items[0];
       if (!k) { hata("Kayıt bulunamadı", "Bu QR koduna ait kompresör bulunamadı ya da QR kodu artık geçerli değil."); return null; }
-      return api("/api/collections/bakim_kayitlari/records?perPage=200&skipTotal=1&sort=-tarih,-created&filter=" +
-        encodeURIComponent("kompresor='" + k.id + "'")).then(function (b) { ciz(k, b.items || []); });
+      var f = encodeURIComponent("kompresor='" + k.id + "'");
+      return Promise.all([
+        api("/api/collections/bakim_kayitlari/records?perPage=200&skipTotal=1&sort=-tarih,-created&filter=" + f),
+        // Chiller ise son olcum (yoksa / izin yoksa kart yine acilir)
+        k.tur === "Chiller" ? api("/api/collections/chiller_olcumleri/records?perPage=1&skipTotal=1&sort=-olcum_tarihi&filter=" + f).catch(function () { return { items: [] }; }) : { items: [] }
+      ]).then(function (r) { ciz(k, r[0].items || [], (r[1].items || [])[0]); });
     })
     .catch(function (e) {
       hata("Bağlantı hatası", "Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin. (" + e.message + ")");
@@ -183,7 +187,33 @@
     return '<section class="card besleme"><h2>&#9889;&#xFE0E; Elektrik besleme</h2><dl>' + l.map(function (x) {
       return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl></section>";
   }
-  function ciz(k, kayitlar) {
+  // Chiller son olcum ozeti
+  function chillerHtml(o) {
+    if (!o) return "";
+    function n(v, d) { return (v || v === 0) && v !== "" ? Number(v).toLocaleString("tr-TR", { maximumFractionDigits: d == null ? 1 : d }) : ""; }
+    function var_(v) { return v !== undefined && v !== null && v !== "" && Number(v) !== 0; }
+    var l = [];
+    if (var_(o.ch_set)) l.push(["Set değeri", n(o.ch_set) + " °C"]);
+    if (var_(o.ch_giris) || var_(o.ch_cikis)) {
+      var dt = var_(o.ch_giris) && var_(o.ch_cikis) ? Math.round((o.ch_giris - o.ch_cikis) * 10) / 10 : null;
+      l.push(["Soğutulan su", n(o.ch_giris) + " → " + n(o.ch_cikis) + " °C" + (dt !== null ? " (ΔT " + n(dt) + ")" : "")]);
+      if (var_(o.ch_debi) && dt > 0) l.push(["Soğutma gücü", "≈ " + n(o.ch_debi * dt * 1.163, 0) + " kW"]);
+    }
+    if (var_(o.ch_debi)) l.push(["Su debisi", n(o.ch_debi) + " m³/h"]);
+    [1, 2].forEach(function (i) {
+      var d = "d" + i + "_";
+      if (o[d + "durum"] === "Duruyor") { l.push(["Devre " + i, "duruyor"]); return; }
+      var p = [];
+      if (var_(o[d + "kond_app"])) p.push("kond. approach " + n(o[d + "kond_app"]) + " °C");
+      if (var_(o[d + "l1"])) p.push(n(o[d + "l1"]) + "/" + n(o[d + "l2"]) + "/" + n(o[d + "l3"]) + " A");
+      if (var_(o[d + "saat"])) p.push(n(o[d + "saat"], 0) + " h");
+      if (p.length) l.push(["Devre " + i, p.join(" · ")]);
+    });
+    if (!l.length) return "";
+    return '<section class="card"><h2>Son ölçüm · ' + esc(tarihYaz(o.olcum_tarihi)) + '</h2><dl>' + l.map(function (x) {
+      return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl></section>";
+  }
+  function ciz(k, kayitlar, chOlc) {
     document.title = k.kod + " – Bakım Kartı";
     document.getElementById("hKod").textContent = k.kod;
     document.getElementById("hAd").textContent = k.ad || ((k.marka || "") + " " + (k.model || "")).trim() || "Kompresör";
@@ -212,8 +242,10 @@
         alt.map(esc).join("<br>") + "</span></div></div>";
     }
 
+    html += chillerHtml(chOlc);
+
     // Makine bilgisi
-    var bilgi = [["Marka", k.marka], ["Model", k.model], ["Seri no", k.seri_no],
+    var bilgi = [["Tür", k.tur && k.tur !== "Hava kompresörü" ? k.tur : ""], ["Marka", k.marka], ["Model", k.model], ["Seri no", k.seri_no],
       ["Güç", k.guc_kw ? sayi(k.guc_kw) + " kW" : ""], ["Bakım periyodu", k.bakim_periyodu_saat ? sayi(k.bakim_periyodu_saat) + " saat" : ""],
       ["Konum", k.konum], ["Not", k.notlar]].filter(function (x) { return x[1]; });
     if (bilgi.length) {
