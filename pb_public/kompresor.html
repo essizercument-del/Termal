@@ -200,11 +200,13 @@
       if (var_(o.ch_debi) && dt > 0) l.push(["Soğutma gücü", "≈ " + n(o.ch_debi * dt * 1.163, 0) + " kW"]);
     }
     if (var_(o.ch_debi)) l.push(["Su debisi", n(o.ch_debi) + " m³/h"]);
+    if (var_(o.ch_dis_hava)) l.push(["Dış hava", n(o.ch_dis_hava) + " °C"]);
     [1, 2].forEach(function (i) {
       var d = "d" + i + "_";
       if (o[d + "durum"] === "Duruyor") { l.push(["Devre " + i, "duruyor"]); return; }
       var p = [];
-      if (var_(o[d + "kond_app"])) p.push("kond. approach " + n(o[d + "kond_app"]) + " °C");
+      var ka = var_(o[d + "kond_app"]) ? o[d + "kond_app"] : (var_(o[d + "yogusma"]) && var_(o.ch_dis_hava) ? Math.round((o[d + "yogusma"] - o.ch_dis_hava) * 10) / 10 : null);
+      if (ka !== null) p.push("kond. approach " + n(ka) + " °C");
       if (var_(o[d + "l1"])) p.push(n(o[d + "l1"]) + "/" + n(o[d + "l2"]) + "/" + n(o[d + "l3"]) + " A");
       if (var_(o[d + "saat"])) p.push(n(o[d + "saat"], 0) + " h");
       if (p.length) l.push(["Devre " + i, p.join(" · ")]);

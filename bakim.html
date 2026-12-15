@@ -202,16 +202,21 @@ var CHILLER_GENEL = [
   { k:'ch_set', ad:'Set değeri (Active Chilled Water Setpoint)', kisa:'Set', birim:'°C' },
   { k:'ch_giris', ad:'Soğutulan su giriş (Evap Ent)', kisa:'Su giriş', birim:'°C' },
   { k:'ch_cikis', ad:'Soğutulan su çıkış (Evap Lvg)', kisa:'Su çıkış', birim:'°C' },
-  { k:'ch_debi', ad:'Su debisi (debimetre)', kisa:'Debi', birim:'m³/h' }
+  { k:'ch_debi', ad:'Su debisi (debimetre)', kisa:'Debi', birim:'m³/h' },
+  { k:'ch_dis_hava', ad:'Dış hava sıcaklığı (Outdoor Air) — hava soğutmalı', kisa:'Dış hava', birim:'°C' },
+  { k:'ch_saat', ad:'Chiller çalışma saati (Chiller Running Time)', kisa:'Chiller saat', birim:'h', tam:true }
 ];
 function chillerDevre(n){ var d='d'+n+'_'; return [
-  { k:d+'kond_app', ad:'Kondenser approach (Cond Approach Temp)', kisa:'D'+n+' kond. app.', birim:'°C', devre:n },
+  { k:d+'kond_app', ad:'Kondenser approach — kirlilik (Cond Approach Temp)', kisa:'D'+n+' kond. app.', birim:'°C', devre:n },
+  { k:d+'yogusma', ad:'Yoğuşma sıcaklığı (Cond Sat Rfgt Temp) — hava soğutmalı', kisa:'D'+n+' yoğuşma', birim:'°C', devre:n },
   { k:d+'evap_app', ad:'Evaporatör approach (Evap Approach Temp)', kisa:'D'+n+' evap. app.', birim:'°C', devre:n },
   { k:d+'l1', ad:'Akım L1', kisa:'D'+n+' L1', birim:'A', devre:n, faz:true },
   { k:d+'l2', ad:'Akım L2', kisa:'D'+n+' L2', birim:'A', devre:n, faz:true },
   { k:d+'l3', ad:'Akım L3', kisa:'D'+n+' L3', birim:'A', devre:n, faz:true },
-  { k:d+'saat', ad:'Çalışma saati (Running Time)', kisa:'D'+n+' saat', birim:'h', tam:true, devre:n },
-  { k:d+'kalkis', ad:'Kalkış sayısı (Compressor Starts)', kisa:'D'+n+' kalkış', birim:'adet', tam:true, devre:n }
+  { k:d+'saat', ad:'Çalışma saati — kompresör '+n+'A / tek (Running Time)', kisa:'D'+n+' saat', birim:'h', tam:true, devre:n },
+  { k:d+'kalkis', ad:'Kalkış sayısı — kompresör '+n+'A / tek (Starts)', kisa:'D'+n+' kalkış', birim:'adet', tam:true, devre:n },
+  { k:d+'saat_b', ad:'Çalışma saati — kompresör '+n+'B (varsa)', kisa:'D'+n+'B saat', birim:'h', tam:true, devre:n },
+  { k:d+'kalkis_b', ad:'Kalkış sayısı — kompresör '+n+'B (varsa)', kisa:'D'+n+'B kalkış', birim:'adet', tam:true, devre:n }
 ]; }
 var CHILLER_HESAP = [
   { k:'ch_dt', ad:'Su ΔT (giriş − çıkış)', kisa:'ΔT', birim:'K', hesap:true },
@@ -227,11 +232,15 @@ function chillerHesapla(o){
   var r={}; Object.keys(o).forEach(function(k){ r[k]=o[k]; });
   if(dolu(o.ch_giris) && dolu(o.ch_cikis)){ r.ch_dt=Math.round((o.ch_giris-o.ch_cikis)*10)/10; if(dolu(o.ch_debi) && r.ch_dt>0) r.ch_kw=Math.round(o.ch_debi*r.ch_dt*1.163); }
   [1,2].forEach(function(n){
+    if(!dolu(o['d'+n+'_kond_app']) && dolu(o['d'+n+'_yogusma']) && dolu(o.ch_dis_hava)){
+      r['d'+n+'_kond_app']=Math.round((o['d'+n+'_yogusma']-o.ch_dis_hava)*10)/10; r['d'+n+'_kond_hesap']=true; }
+  });
+  [1,2].forEach(function(n){
     var l=[o['d'+n+'_l1'],o['d'+n+'_l2'],o['d'+n+'_l3']].filter(dolu);
     if(l.length===3){ var ort=(l[0]+l[1]+l[2])/3; r['d'+n+'_akim']=Math.round(ort*10)/10;
       r['d'+n+'_dengesizlik']=Math.round(Math.max.apply(null,l.map(function(x){ return Math.abs(x-ort); }))/ort*1000)/10; }
   });
-  var sa=[o.d1_saat,o.d2_saat].filter(dolu); if(sa.length) r.calisma_saati=Math.max.apply(null,sa); // bakim saati hesabi icin
+  var sa=[o.ch_saat,o.d1_saat,o.d2_saat,o.d1_saat_b,o.d2_saat_b].filter(dolu); if(sa.length) r.calisma_saati=Math.max.apply(null,sa); // bakim saati hesabi icin
   return r;
 }
 function olcumColl(){ return chillerMi(KMP&&KMP.k) ? 'chiller_olcumleri' : 'kompresor_olcumleri'; }
@@ -662,7 +671,8 @@ function kurulumYap(){
         { name:'d1_durum', type:'text', max:20 },{ name:'d2_durum', type:'text', max:20 },{ name:'aciklama', type:'text', max:2000 }];
       CHILLER_ALANLARI.forEach(function(a){ f.push(a.tam ? { name:a.k, type:'number', onlyInt:true, min:0 } : { name:a.k, type:'number' }); });
       return koleksiyonAc({ name:'chiller_olcumleri', type:'base', listRule:QR, viewRule:QR, createRule:AUTH, updateRule:AUTH, deleteRule:AUTH,
-        fields:f.concat(autodate), indexes:['CREATE INDEX idx_chiller_olcum ON chiller_olcumleri (kompresor, olcum_tarihi)'] });
+        fields:f.concat(autodate), indexes:['CREATE INDEX idx_chiller_olcum ON chiller_olcumleri (kompresor, olcum_tarihi)'] })
+        .then(function(){ return alanEkle('chiller_olcumleri', f.filter(function(x){ return x.type==='number'; })); }); // sonradan eklenen alanlar
     }).then(function(){
       // bakim_kayitlari.degisen_parcalar secim listesine chiller parcalarini ekle
       return getir('bakim_kayitlari').then(function(c){
@@ -925,13 +935,14 @@ function chillerListe(){
   function v(o,k,ond){ return dolu(o[k])?sayiYaz(o[k],ond):'—'; }
   return '<div class="kart"><div class="kh">Ölçümler</div>'+KMP.olcum.map(function(o){
     var genel=['Set '+v(o,'ch_set')+' °C','Su '+v(o,'ch_giris')+' → '+v(o,'ch_cikis')+' °C'+(dolu(o.ch_dt)?' (ΔT '+sayiYaz(o.ch_dt)+')':''),
-      dolu(o.ch_debi)?sayiYaz(o.ch_debi)+' m³/h':'', dolu(o.ch_kw)?'≈ '+sayiYaz(o.ch_kw,0)+' kW':''].filter(Boolean);
+      dolu(o.ch_debi)?sayiYaz(o.ch_debi)+' m³/h':'', dolu(o.ch_kw)?'≈ '+sayiYaz(o.ch_kw,0)+' kW':'', dolu(o.ch_dis_hava)?'Dış hava '+v(o,'ch_dis_hava')+' °C':''].filter(Boolean);
     var devre=[1,2].map(function(n){
       var d='d'+n+'_', dur=o[d+'durum'];
       if(dur==='Duruyor') return '<div class="meta">Devre '+n+': <span class="rozet">duruyor</span>'+(dolu(o[d+'saat'])?' · '+v(o,d+'saat',0)+' h':'')+'</div>';
-      var p=[dolu(o[d+'kond_app'])?'Kond. app. '+v(o,d+'kond_app')+' °C':'', dolu(o[d+'evap_app'])?'Evap. app. '+v(o,d+'evap_app')+' °C':'',
+      var p=[dolu(o[d+'kond_app'])?'Kond. app. '+v(o,d+'kond_app')+' °C'+(o[d+'kond_hesap']?' (yoğuşma − dış hava)':''):'', dolu(o[d+'evap_app'])?'Evap. app. '+v(o,d+'evap_app')+' °C':'',
         dolu(o[d+'akim'])?v(o,d+'l1')+'/'+v(o,d+'l2')+'/'+v(o,d+'l3')+' A'+(dolu(o[d+'dengesizlik'])?' (deng. %'+sayiYaz(o[d+'dengesizlik'])+')':''):'',
-        dolu(o[d+'saat'])?v(o,d+'saat',0)+' h':'', dolu(o[d+'kalkis'])?v(o,d+'kalkis',0)+' kalkış':''].filter(Boolean);
+        dolu(o[d+'saat'])?v(o,d+'saat',0)+' h':'', dolu(o[d+'kalkis'])?v(o,d+'kalkis',0)+' kalkış':'',
+        dolu(o[d+'saat_b'])?n+'B '+v(o,d+'saat_b',0)+' h'+(dolu(o[d+'kalkis_b'])?' / '+v(o,d+'kalkis_b',0)+' kalkış':''):''].filter(Boolean);
       return p.length?'<div class="meta">Devre '+n+': '+p.map(esc).join(' · ')+'</div>':'';
     }).join('');
     return '<div class="kayit" style="cursor:pointer" onclick="olcumForm(\''+o.id+'\')"><div class="ust"><span class="tarih">'+esc(tarihSaatYaz(o.olcum_tarihi))+'</span></div>'+
@@ -950,7 +961,7 @@ function chillerFormAlanlari(r){
       '<div class="fg"><label class="fl">Faz akımları L1 / L2 / L3 (A)</label><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">'+
       al.filter(function(a){ return a.faz; }).map(function(a){ return '<input class="fi" id="o_'+a.k+'" inputmode="decimal" placeholder="'+a.kisa.split(' ').pop()+'" value="'+(dolu(r[a.k])?esc(r[a.k]):'')+'">'; }).join('')+'</div></div>';
   });
-  return h+'<p class="ipucu">Duran devrenin değerlerini boş bırakabilirsin; "Duruyor" seçilirse grafiğe girmez. Çalışma saatinde "38199:48" ise 38199 yaz.</p>';
+  return h+'<p class="ipucu">Sadece o chiller\'da olan değerleri gir, diğerleri boş kalır. Hava soğutmalıda kondenser approach ekranda yoksa yoğuşma sıcaklığı ile dış havayı gir, program hesaplar. Duran devre için "Duruyor" seç, grafiğe girmez. Çalışma saatinde "38199:48" ise 38199 yaz.</p>';
 }
 function olcumForm(id){
   var r=id?kayitBul(KMP.olcum,id):{}, yeni=!id, ch=chillerMi(KMP.k);
