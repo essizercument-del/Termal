@@ -535,10 +535,17 @@ function pbCikis(){
   showToast('PocketBase yedegi kapatildi','warn'); navigate(currentPage,currentContext,false);
 }
 // Onbellegi yok sayip aktif uniteyi bastan karsilastirir
+// Kopya telefondaki (eski olabilecek) veriden DEGIL, Firebase'deki guncel veriden alinir:
+// bekleyen yerel kayit varsa once guvenli birlestirme ile gonderilir (syncNow kopyayi da alir),
+// yoksa unite Firebase'den yeniden cekilir (uniteVerisiGetir kopyayi alir).
 function pbTamEsitle(){
-  if(!DB||!DB.unitName){ showToast('Once bir unite secin','warn'); return; }
+  if(!DB||!DB.unitName||!AKTIF_UNITE){ showToast('Once bir unite secin','warn'); return; }
   try{ localStorage.removeItem('termal_pb_imza_'+String(DB.unitName).trim()); }catch(e){}
-  pbDurumYaz(true,'Esitleniyor...'); pbKopyala(DB);
+  if(!firebaseDB){ pbDurumYaz(false,'Firebase baglantisi yok — kopya alinmadi, baglaninca tekrar deneyin'); return; }
+  pbDurumYaz(true,'Firebase\'den guncel veri aliniyor...');
+  uniteVerisiGetir(DB.unitName).then(function(){
+    try{ navigate(currentPage,currentContext,false); }catch(e){}
+  }).catch(function(e){ pbDurumYaz(false,'Guncel veri alinamadi: '+e.message); });
 }
 
 // ─── OTOMATIK BULUT SENKRONU ───
@@ -551,19 +558,79 @@ function setPending(u, on){
   if(on) localStorage.setItem('termal_pending_'+u,'1'); else localStorage.removeItem('termal_pending_'+u);
   if(typeof updateCloudDot==='function') updateCloudDot();
 }
+// ─── GUVENLI BULUT YAZMA ───
+// Her cihaz, uniteyi buluttan en son gordugu/yazdigi andaki lastSync degerini 'taban' olarak saklar.
+// Yazmadan once buluttaki lastSync okunur; tabandan farkliysa arada BASKA bir cihaz yazmis demektir.
+// O zaman buluttaki veri ezilmez: iki taraf birlestirilir (bu cihazda silinen/duzenlenen kayitlar
+// haric tutulur), sonra yazilir. Boylece uzun sure kullanilmamis bir telefon yeni olcumleri silemez.
+function fbTaban(u){ return localStorage.getItem('termal_fb_taban_'+u); }
+function fbTabanYaz(u, ls){ if(ls) localStorage.setItem('termal_fb_taban_'+u, ls); else localStorage.removeItem('termal_fb_taban_'+u); }
+function silinenler(u){ try{ var o=JSON.parse(localStorage.getItem('termal_silinen_'+u)||'null'); if(o) return o; }catch(e){} return {olc:[],tag:[],md:[]}; }
+function silinenEkle(tur, anahtar){
+  var u=AKTIF_UNITE||localStorage.getItem('termal_son_unite'); if(!u) return;
+  var o=silinenler(u); if(o[tur].indexOf(anahtar)<0) o[tur].push(anahtar);
+  try{ localStorage.setItem('termal_silinen_'+u, JSON.stringify(o)); }catch(e){}
+}
+function olcAnahtar(m){ return [m.date,m.time,m.temp,(m.ambient===null||m.ambient===undefined)?'':m.ambient,m.note||''].join('|'); }
+// yerel oncelikli birlesim: yereldeki her sey kalir, uzaktan sadece yerelde olmayan ve bu cihazda silinmemis olanlar eklenir
+function fbBirlestir(uzak, yerel, sil){
+  var veri=JSON.parse(JSON.stringify(yerel)); veri.tags=sanitizeTags(veri.tags);
+  var uTags=sanitizeTags(JSON.parse(JSON.stringify(uzak.tags||[]))), eklenen=0;
+  uTags.forEach(function(ut){
+    var lt=null; for(var i=0;i<veri.tags.length;i++){ if(veri.tags[i].name===ut.name){ lt=veri.tags[i]; break; } }
+    if(!lt){
+      if(sil.tag.indexOf(ut.name)>=0) return;
+      ut.measurements=ut.measurements.filter(function(m){ return sil.olc.indexOf(ut.name+'|'+olcAnahtar(m))<0; });
+      veri.tags.push(ut); eklenen+=ut.measurements.length||1; return;
+    }
+    var var_={}; lt.measurements.forEach(function(m){ var_[olcAnahtar(m)]=1; });
+    var yeni=ut.measurements.filter(function(m){ var k=olcAnahtar(m); return !var_[k] && sil.olc.indexOf(ut.name+'|'+k)<0; });
+    if(yeni.length){
+      lt.measurements=lt.measurements.concat(yeni).map(function(m,i){ return {m:m,i:i}; })
+        .sort(function(a,b){ return (measKey(a.m)-measKey(b.m))||(a.i-b.i); }).map(function(x){ return x.m; });
+      eklenen+=yeni.length;
+    }
+    var lmd=motorDegisimleri(lt), ts={}; lmd.forEach(function(e){ ts[e.ts]=1; });
+    var ymd=motorDegisimleri(ut).filter(function(e){ return !ts[e.ts] && sil.md.indexOf(ut.name+'|'+e.ts)<0; });
+    if(ymd.length){ lt.motorDegisim=lmd.concat(ymd).sort(function(a,b){ return a.ts-b.ts; }); eklenen+=ymd.length; }
+  });
+  return { veri:veri, eklenen:eklenen };
+}
+// Uniteyi Firebase'e guvenli yazar. Donus: { payload, eklenen }
+function fbGuvenliYaz(u, veri){
+  return firebaseDB.ref('termal/'+u).once('value').then(function(snap){
+    var uzak=snap.val(), payload=JSON.parse(JSON.stringify(veri)), eklenen=0;
+    delete payload.lastSync;
+    if(uzak && uzak.lastSync && uzak.lastSync!==fbTaban(u)){
+      var b=fbBirlestir(uzak, payload, silinenler(u)); payload=b.veri; eklenen=b.eklenen;
+    }
+    payload.lastSync=new Date().toISOString();
+    return firebaseDB.ref('termal/'+u).set(payload).then(function(){
+      fbTabanYaz(u, payload.lastSync);
+      if(eklenen && AKTIF_UNITE===u){
+        // yazma surerken eklenen yerel kayitlar kaybolmasin: guncel DB'yi birlesik veriyle tekrar birlestir
+        DB=fbBirlestir(payload, DB, silinenler(u)).veri; dbSave(true);
+        showToast('Baska cihazdan gelen '+eklenen+' kayit bu cihazdakilerle birlestirildi','warn');
+        try{ navigate(currentPage,currentContext,false); }catch(e){}
+      }
+      return { payload:payload, eklenen:eklenen };
+    });
+  });
+}
+var _syncP=null;
 function syncNow(){
   clearTimeout(_syncTimer);
+  if(_syncP) return _syncP.then(function(){ return syncNow(); });
   var u = AKTIF_UNITE;
   if(!firebaseDB || !u || !isPending(u)) return Promise.resolve();
   var seq = _saveSeq;
-  var payload = JSON.parse(JSON.stringify(DB));
-  payload.lastSync = new Date().toISOString();
-  return firebaseDB.ref('termal/'+u).set(payload).then(function(){
-    if(seq===_saveSeq || AKTIF_UNITE!==u) setPending(u, false);
-    pbKopyala(payload);
+  _syncP = fbGuvenliYaz(u, DB).then(function(r){
+    if(seq===_saveSeq || AKTIF_UNITE!==u){ setPending(u, false); localStorage.removeItem('termal_silinen_'+u); }
+    pbKopyala(r.payload);
   }).catch(function(e){
     showToast('Buluta otomatik kayit basarisiz: '+e.message+' — veri cihazda duruyor','warn');
-  });
+  }).then(function(){ _syncP=null; });
+  return _syncP;
 }
 document.addEventListener('visibilitychange', function(){ if(document.visibilityState==='hidden') syncNow(); });
 window.addEventListener('pagehide', function(){ syncNow(); });
@@ -617,12 +684,13 @@ function updateTagLimits(name, y, r, w, amb){
 function renameTag(oldN, newN){
   if(getTag(newN)) return false;
   var t = getTag(oldN); if(!t) return false;
-  t.name = newN; dbSave(); return true;
+  silinenEkle('tag', oldN); t.name = newN; dbSave(); return true;
 }
 function deleteTag(name){
   if(!Array.isArray(DB.tags)) DB.tags=[];
   var before=DB.tags.length;
   DB.tags=DB.tags.filter(function(t){ return t&&t.name!==name; });
+  if(DB.tags.length<before) silinenEkle('tag', name);
   dbSave();
   return DB.tags.length<before;
 }
@@ -644,11 +712,12 @@ function addMeasurement(tagName, temp, note, ambient){
   t.measurements.push(m); dbSave(); return m;
 }
 function deleteMeas(tagName, idx){
-  var t = getTag(tagName); if(t){ t.measurements.splice(idx,1); dbSave(); }
+  var t = getTag(tagName); if(t && t.measurements[idx]){ silinenEkle('olc', tagName+'|'+olcAnahtar(t.measurements[idx])); t.measurements.splice(idx,1); dbSave(); }
 }
 function editMeas(tagName, idx, temp, ambient, note){
   var t = getTag(tagName); if(!t||!t.measurements[idx]) return false;
   var m = t.measurements[idx];
+  silinenEkle('olc', tagName+'|'+olcAnahtar(m));
   m.temp = parseFloat(temp);
   m.ambient = (ambient!==undefined && ambient!=='' && ambient!==null) ? parseFloat(ambient) : null;
   m.note = note || '';
@@ -775,7 +844,7 @@ function uniteVerisiGetir(uniteAdi, force){
   return once.catch(function(){}).then(function(){
     AKTIF_UNITE=hedef;
     localStorage.setItem('termal_son_unite',hedef);
-    if(force) setPending(hedef,false);
+    if(force){ setPending(hedef,false); localStorage.removeItem('termal_silinen_'+hedef); }
     if(isPending(hedef)){
       var yerel=null;
       try{ yerel=JSON.parse(localStorage.getItem('termal_db_'+hedef)); }catch(e){}
@@ -790,7 +859,8 @@ function uniteVerisiGetir(uniteAdi, force){
     }
     return firebaseDB.ref('termal/'+hedef).once('value').then(function(snap){
       var data=snap.val();
-      if(!data){ DB={unitName:uniteAdi,tags:[]}; dbSave(true); return; }
+      if(!data){ fbTabanYaz(hedef,null); DB={unitName:uniteAdi,tags:[]}; dbSave(true); return; }
+      fbTabanYaz(hedef, data.lastSync);
       delete data.lastSync;
       var beforeCnt = data.tags ? (Array.isArray(data.tags)?data.tags.length:Object.keys(data.tags).length) : 0;
       data.tags = sanitizeTags(data.tags);
@@ -872,7 +942,7 @@ function yeniUniteKaydet(){
     var payload=JSON.parse(JSON.stringify(DB));
     payload.lastSync=new Date().toISOString();
     firebaseDB.ref('termal/'+adSafe).set(payload)
-      .then(function(){ showToast('Unite olusturuldu: '+ad,'success'); pbKopyala(payload); })
+      .then(function(){ fbTabanYaz(adSafe, payload.lastSync); showToast('Unite olusturuldu: '+ad,'success'); pbKopyala(payload); })
       .catch(function(e){ showToast('Hata: '+e.message,'error'); });
   }
   checkSetup();
@@ -912,6 +982,7 @@ function doEditUniteAdi(oldName){
         if(AKTIF_UNITE===oldName){
           AKTIF_UNITE=yeniSafe;
           localStorage.setItem('termal_son_unite',yeniSafe);
+          fbTabanYaz(yeniSafe, data.lastSync);
           DB.unitName=yeniAdRaw; dbSave();
           var badgeEl=document.getElementById('unitBadgeEl'); if(badgeEl) badgeEl.textContent=yeniAdRaw;
         }
@@ -930,10 +1001,8 @@ function pushToCloud(){
   showToast('Kaydediliyor: '+AKTIF_UNITE,'warn');
   clearTimeout(_syncTimer);
   var u=AKTIF_UNITE, seq=_saveSeq;
-  var payload=JSON.parse(JSON.stringify(DB));
-  payload.lastSync=new Date().toISOString();
-  firebaseDB.ref('termal/'+u).set(payload)
-    .then(function(){ if(seq===_saveSeq) setPending(u,false); showToast('Kaydedildi: '+u,'success'); pbKopyala(payload); })
+  fbGuvenliYaz(u, DB)
+    .then(function(r){ if(seq===_saveSeq){ setPending(u,false); localStorage.removeItem('termal_silinen_'+u); } showToast('Kaydedildi: '+u,'success'); pbKopyala(r.payload); })
     .catch(function(e){ showToast('HATA: '+e.message,'error'); });
 }
 function pullFromCloud(){
@@ -1438,6 +1507,7 @@ function confirmDelMotorDegisim(tagName, ts){
 }
 function doDelMotorDegisim(tagName, ts){
   var t=getTag(tagName); if(!t) return;
+  silinenEkle('md', t.name+'|'+ts);
   t.motorDegisim=motorDegisimleri(t).filter(function(x){ return x.ts!==ts; });
   dbSave(); closeModal(); showToast('Motor degisim kaydi silindi','warn');
   navigate(currentPage,currentContext,false);
@@ -1653,10 +1723,8 @@ function doDeleteTag(tagName){
   // Firebase'e dogrudan tum diziyi yaziyoruz (elle konsoldan tek eleman silmenin aksine),
   // bu sekilde dizide bosluk/null kalma ihtimali olmuyor.
   if(firebaseDB && AKTIF_UNITE){
-    var payload=JSON.parse(JSON.stringify(DB));
-    payload.lastSync=new Date().toISOString();
-    firebaseDB.ref('termal/'+AKTIF_UNITE).set(payload)
-      .then(function(){ showToast('Bulut da guncellendi','success'); pbKopyala(payload); })
+    syncNow()
+      .then(function(){ if(!isPending(AKTIF_UNITE)) showToast('Bulut da guncellendi','success'); })
       .catch(function(e){ showToast('Bulut guncellenemedi: '+e.message+' — Yedek sayfasindan Buluta Kaydet ile tekrar deneyin','error'); });
   } else {
     showToast('Bulut baglantisi yok — Yedek sayfasindan Buluta Kaydet ile senkronize edin','warn');
