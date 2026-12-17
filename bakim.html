@@ -62,7 +62,7 @@ dt{color:var(--dim)}dd{overflow-wrap:anywhere}
 .sekmeler button{flex:1;background:var(--surface);border:1px solid var(--border);color:var(--mid);border-radius:6px;padding:9px 4px;font:600 11px var(--mono);cursor:pointer}
 .sekmeler button.aktif{border-color:var(--accent);color:var(--accent)}
 .kayit{border-left:3px solid var(--accent);padding:2px 0 2px 11px;margin-bottom:16px}
-.kayit.kirmizi{border-left-color:var(--red)}.kayit.yesil{border-left-color:var(--green)}
+.kayit.kirmizi{border-left-color:var(--red)}.kayit.md{border:1px dashed var(--green);border-left:3px dashed var(--green)}.kayit.yesil{border-left-color:var(--green)}
 .kayit .ust{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .kayit .tarih{font-weight:700;color:var(--text)}
 .kayit .meta{font-size:11px;color:var(--mid);margin-top:3px}
@@ -268,6 +268,8 @@ function pbOku(v){ if(!v) return null; var d=new Date(String(v).replace(' ','T')
 function pbYaz(d){ return d.toISOString().replace('T',' '); }
 function gunPb(s){ var m=String(s||'').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? pbYaz(new Date(+m[1],+m[2]-1,+m[3],12,0,0)) : ''; }
 function iki(n){ return (n<10?'0':'')+n; }
+function saatYaz(v){ var d=pbOku(v); return d ? iki(d.getHours())+':'+iki(d.getMinutes()) : ''; }
+function saatVar(v){ var d=pbOku(v); return !!d && !(d.getHours()===12&&d.getMinutes()===0&&d.getSeconds()===0); } // gunPb ogle 12:00 yazar
 function gunInput(v){ var d=v instanceof Date?v:pbOku(v); return d ? d.getFullYear()+'-'+iki(d.getMonth()+1)+'-'+iki(d.getDate()) : ''; }
 function saatInput(v){ var d=v instanceof Date?v:pbOku(v); return d ? gunInput(d)+'T'+iki(d.getHours())+':'+iki(d.getMinutes()) : ''; }
 function tarihYaz(v){ var d=pbOku(v); return d ? d.toLocaleDateString('tr-TR',{day:'2-digit',month:'short',year:'numeric'}) : ''; }
@@ -1082,8 +1084,10 @@ GORUNUMLER.tagDetay=function(p){
     return Promise.all([
       tumu('motor_bakim','tag='+q(t.id)+' || (tag=\'\' && unite_ad='+q(p.unite)+' && tag_ad='+q(t.ad)+')','-tarih,-created')
         .catch(function(e){ if(e.status===404){ KURULUM_TAMAM=false; return []; } throw e; }),
-      api('GET','/api/collections/sicaklik_olcumleri/records?perPage=1&skipTotal=1&sort=-olcum_tarihi&filter='+encodeURIComponent('tag='+q(t.id))).then(function(j){ return (j.items||[])[0]; }).catch(function(){ return null; })
-    ]).then(function(r){ return { t:t, kayitlar:r[0], sicaklik:r[1] }; });
+      api('GET','/api/collections/sicaklik_olcumleri/records?perPage=1&skipTotal=1&sort=-olcum_tarihi&filter='+encodeURIComponent('tag='+q(t.id))).then(function(j){ return (j.items||[])[0]; }).catch(function(){ return null; }),
+      // Termal Takip'te girilen motor degisimleri (ayni tablo uzerinden QR kartinda da gorunur)
+      tumu('motor_degisim','tag='+q(t.id),'-tarih').catch(function(){ return []; })
+    ]).then(function(r){ return { t:t, kayitlar:r[0], sicaklik:r[1], termalMd:r[2] }; });
   }).then(function(d){
     if(GORUNUM.v!=='tagDetay'||GORUNUM.p.id!==p.id) return;
     TAG={ t:d.t, unite:p.unite, kayitlar:d.kayitlar, sicaklik:d.sicaklik };
@@ -1092,6 +1096,11 @@ GORUNUMLER.tagDetay=function(p){
       ['Son sıcaklık',d.sicaklik?sayiYaz(d.sicaklik.sicaklik)+' °C'+(dolu(d.sicaklik.ortam)?' (ortam '+sayiYaz(d.sicaklik.ortam)+')':'')+' · '+tarihYaz(d.sicaklik.olcum_tarihi):'']].filter(function(x){ return x[1]; });
     var sonYag=d.kayitlar.filter(function(k){ return k.tur==='Yağlama'; })[0];
     var sonraki=d.kayitlar.filter(function(k){ return k.sonraki_tarih; }).map(function(k){ return k.sonraki_tarih; }).sort().reverse()[0];
+    // Termal Takip'teki motor degisimleri: Bakim Takip'te ayni gun kaydi olmayanlar gecmise eklenir (salt okunur)
+    var mdGun={}; d.kayitlar.forEach(function(k){ if(k.tur==='Motor değişimi') mdGun[gunInput(k.tarih)]=1; });
+    var termalMd=(d.termalMd||[]).filter(function(e){ var g=gunInput(e.tarih); if(mdGun[g]) return false; mdGun[g]=1; return true; })
+      .map(function(e){ return { termal:true, tarih:e.tarih, tur:'Motor değişimi', aciklama:e.aciklama }; });
+    var gecmis=d.kayitlar.concat(termalMd).sort(function(a,b){ return String(b.tarih).localeCompare(String(a.tarih)); });
     var h=kurulumUyarisi()+'<div class="kart"><div class="kh">Durum</div><dl>'+bilgi.map(function(x){ return '<dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd>'; }).join('')+
       (sonYag?'<dt>Son yağlama</dt><dd>'+esc(tarihYaz(sonYag.tarih))+(dolu(sonYag.miktar_gr)?' · '+sayiYaz(sonYag.miktar_gr)+' gr':'')+'</dd>':'')+
       (sonraki?'<dt>Planlı iş</dt><dd style="color:'+(gunFark(sonraki)<0?'var(--red)':gunFark(sonraki)<=14?'var(--yellow)':'var(--text)')+'">'+esc(tarihYaz(sonraki))+'</dd>':'')+'</dl></div>';
@@ -1100,9 +1109,11 @@ GORUNUMLER.tagDetay=function(p){
     var kapali=KURULUM_TAMAM===false?' disabled':'';
     h+='<a class="btn btn-g btn-t" style="margin-bottom:8px;text-decoration:none;color:var(--accent);border-color:var(--accent)" href="'+TERMAL_URL+'?unite='+encodeURIComponent(p.unite)+'&tag='+encodeURIComponent(t.ad)+'">&#127777;&#xFE0E; Sıcaklık ölçümü gir (Termal Takip)</a>';
     h+='<div class="satir-btn"><button class="btn btn-p"'+kapali+' onclick="motorForm()">+ Bakım</button><button class="btn btn-p"'+kapali+' onclick="motorForm(null,\'Yağlama\')">+ Yağlama</button><button class="btn btn-p"'+kapali+' onclick="motorForm(null,\'Motor değişimi\')">+ Motor değişti</button></div>';
-    h+='<div class="kart"><div class="kh">Bakım geçmişi ('+d.kayitlar.length+')</div>'+(d.kayitlar.length?d.kayitlar.map(function(r){
+    h+='<div class="kart"><div class="kh">Bakım geçmişi ('+gecmis.length+')</div>'+(gecmis.length?gecmis.map(function(r){
       var deg=r.tur==='Motor değişimi';
-      return '<div class="kayit'+(deg?' kirmizi':'')+'"><div class="ust"><span class="tarih">'+esc(tarihYaz(r.tarih))+'</span><span class="rozet'+(deg?' kirmizi':'')+'">'+esc(r.tur)+'</span></div>'+
+      if(r.termal) return '<div class="kayit md"><div class="ust"><span class="tarih">'+esc(tarihYaz(r.tarih))+'</span><span class="rozet yesil">Motor değişti</span><span class="rozet">Termal Takip</span></div>'+
+        (r.aciklama?'<div class="metin">'+esc(r.aciklama)+'</div>':'')+'<div class="meta">Termal Takip\'te girildi; değiştirmek/silmek için Termal Takip\'i kullan.</div></div>';
+      return '<div class="kayit'+(deg?' md':'')+'"><div class="ust"><span class="tarih">'+esc(tarihYaz(r.tarih))+(deg&&saatVar(r.tarih)?' '+esc(saatYaz(r.tarih)):'')+'</span><span class="rozet'+(deg?' yesil':'')+'">'+esc(deg?'Motor değişti':r.tur)+'</span></div>'+
         ((r.yapan||dolu(r.miktar_gr))?'<div class="meta">'+[r.yapan,dolu(r.miktar_gr)?sayiYaz(r.miktar_gr)+' gr gres':''].filter(Boolean).map(esc).join(' · ')+'</div>':'')+
         (r.aciklama?'<div class="metin">'+esc(r.aciklama)+'</div>':'')+(r.sonraki_tarih?'<div class="meta">Sonraki: '+esc(tarihYaz(r.sonraki_tarih))+'</div>':'')+dosyaHtml(r)+
         '<div class="islem"><button class="btn btn-g btn-k" onclick="motorForm(\''+r.id+'\')">Düzenle</button><button class="btn btn-d btn-k" onclick="silOnay(\''+esc(tarihYaz(r.tarih)+' '+r.tur)+' kaydı\',\'kayitSil(\\\'motor_bakim\\\',\\\''+r.id+'\\\')\')">Sil</button></div></div>';
@@ -1114,16 +1125,22 @@ GORUNUMLER.tagDetay=function(p){
 function motorForm(id, tur){
   var r=id?kayitBul(TAG.kayitlar,id):{}, yeni=!id; tur=tur||r.tur||'Kontrol';
   modalAc('<div class="mb">'+(yeni?esc(tur==='Motor değişimi'?'Motor değişimi':tur==='Yağlama'?'Yağlama':'Bakım kaydı'):'Kaydı düzenle')+' · '+esc(TAG.t.ad)+'</div>'+
-    '<div class="iki">'+girdi('fTarih','Tarih',yeni?gunInput(new Date()):gunInput(r.tarih),'date')+'<div class="fg"><label class="fl">Tür</label>'+secim('fTur',MOTOR_TURLERI,tur).replace('<select','<select onchange="$(\'gresKutu\').style.display=this.value===\'Yağlama\'?\'\':\'none\'"')+'</div></div>'+
+    '<div class="iki">'+girdi('fTarih','Tarih',yeni?gunInput(new Date()):gunInput(r.tarih),'date')+'<div class="fg"><label class="fl">Tür</label>'+secim('fTur',MOTOR_TURLERI,tur).replace('<select','<select onchange="$(\'gresKutu\').style.display=this.value===\'Yağlama\'?\'\':\'none\';$(\'saatKutu\').style.display=this.value===\'Motor değişimi\'?\'\':\'none\'"')+'</div></div>'+
     '<div class="iki">'+girdi('fYapan','Yapan / firma',r.yapan)+'<div id="gresKutu" style="display:'+(tur==='Yağlama'?'':'none')+'">'+sayiGirdi('fMiktar','Gres miktarı (gr)',r.miktar_gr)+'</div></div>'+
     '<div class="fg"><label class="fl">Açıklama</label><textarea class="fi" id="fAcik" placeholder="'+(tur==='Motor değişimi'?'Neden değişti, yeni motor bilgisi (kW, marka, rulmanlar)…':'')+'">'+esc(r.aciklama||'')+'</textarea></div>'+
+    '<div id="saatKutu" style="display:'+(tur==='Motor değişimi'?'':'none')+'">'+girdi('fSaat','Değişim saati',yeni?iki(new Date().getHours())+':'+iki(new Date().getMinutes()):(saatVar(r.tarih)?saatYaz(r.tarih):''),'time')+
+      '<p class="ipucu" style="margin:-4px 0 10px">Termal Takip\'e otomatik aktarılır: grafikte yeşil kesikli çizgi olarak görünür ve ΔT referansı bu tarihten sonraki ilk ölçümden başlar (Termal Takip bir sonraki açılışında alır).</p></div>'+
     girdi('fSonraki','Sonraki planlı iş (opsiyonel)',gunInput(r.sonraki_tarih),'date')+
-    (tur==='Motor değişimi'&&yeni?'<p class="ipucu" style="margin:-4px 0 10px">Termal Takip\'teki ΔT referansının sıfırlanması için değişimi Termal Takip\'in Tag Detay ekranından da girmen gerekiyor.</p>':'')+
     dosyaAlani(r)+kaydetBtn('motorKaydet('+(id?"'"+id+"'":'')+')'));
 }
 function motorKaydet(id){
   var tarih=gunPb(deger('fTarih')); if(!tarih){ tost('Tarih girin','hata'); return; }
   var tur=deger('fTur');
+  // Motor degisiminde saat de tutulur (Termal Takip'te hangi olcumun yeni motora ait oldugunu belirler)
+  var sm=tur==='Motor değişimi' && String(deger('fSaat')).match(/^(\d{1,2}):(\d{2})/);
+  if(sm){ var dd=pbOku(tarih); dd.setHours(+sm[1],+sm[2],0,0);
+    if(dd.getTime()>Date.now()+60000){ tost('İleri tarihli motor değişimi girilemez','hata'); return; }
+    tarih=pbYaz(dd); }
   var alan={ tag:TAG.t.id, unite_ad:TAG.unite, tag_ad:TAG.t.ad, tarih:tarih, tur:tur, yapan:deger('fYapan'),
     miktar_gr:tur==='Yağlama'?(sayi(deger('fMiktar'))||''):'', aciklama:deger('fAcik'), sonraki_tarih:gunPb(deger('fSonraki')) };
   kaydediliyor(true);

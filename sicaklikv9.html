@@ -593,6 +593,8 @@ function fbBirlestir(uzak, yerel, sil){
     var lmd=motorDegisimleri(lt), ts={}; lmd.forEach(function(e){ ts[e.ts]=1; });
     var ymd=motorDegisimleri(ut).filter(function(e){ return !ts[e.ts] && sil.md.indexOf(ut.name+'|'+e.ts)<0; });
     if(ymd.length){ lt.motorDegisim=lmd.concat(ymd).sort(function(a,b){ return a.ts-b.ts; }); eklenen+=ymd.length; }
+    if(Array.isArray(ut.mdYok)){ var my=Array.isArray(lt.mdYok)?lt.mdYok.slice():[]; ut.mdYok.forEach(function(b){ if(my.indexOf(b)<0) my.push(b); }); lt.mdYok=my;
+      lt.motorDegisim=motorDegisimleri(lt).filter(function(e){ return !e.bid || my.indexOf(e.bid)<0; }); }
   });
   return { veri:veri, eklenen:eklenen };
 }
@@ -656,6 +658,7 @@ function sanitizeTags(raw){
       // Olcumden bagimsiz motor degisim kayitlari (Firebase diziyi nesneye cevirebilir)
       if(tag.motorDegisim && !Array.isArray(tag.motorDegisim)) tag.motorDegisim=Object.values(tag.motorDegisim);
       if(Array.isArray(tag.motorDegisim)) tag.motorDegisim=tag.motorDegisim.filter(function(e){ return e && typeof e==='object' && typeof e.ts==='number'; });
+      if(tag.mdYok && !Array.isArray(tag.mdYok)) tag.mdYok=Object.values(tag.mdYok);
       return tag;
     });
 }
@@ -870,6 +873,61 @@ function uniteVerisiGetir(uniteAdi, force){
     });
   });
 }
+
+// ─── BAKIM TAKIP'TEN MOTOR DEGISIMLERI ───
+// Bakim Takip'te (bakim.html) motor_bakim tablosuna "Motor değişimi" olarak girilen kayitlar burada
+// tag.motorDegisim'e eklenir: grafikte yesil kesikli cizgi + Delta T referansi sifirlanir, Firebase'e
+// ve oradan PocketBase motor_degisim'e (QR karti) gider. Aktarilan kayit bid (Bakim Takip kimligi) tasir:
+// Bakim Takip'te silinirse/tarihi degisirse burada da duzelir. Termal'de silinirse tag.mdYok'a yazilir
+// ve bir daha aktarilmaz. Ayni gun Termal'de zaten girilmis degisim varsa tekrar eklenmez.
+var _bakimMdZaman=0;
+function bakimDegisimAl(){
+  if(!pbToken()||!DB||!DB.unitName||!AKTIF_UNITE||!Array.isArray(DB.tags)) return Promise.resolve(0);
+  var u=AKTIF_UNITE, ad=String(DB.unitName).trim();
+  _bakimMdZaman=Date.now();
+  return pbTumu('motor_bakim', 'tur='+pbQ('Motor değişimi')+' && unite_ad='+pbQ(ad), 'id,tag_ad,tarih,aciklama').then(function(l){
+    if(AKTIF_UNITE!==u) return 0;
+    var byTag={}, degisen=0, eklenen=0;
+    l.forEach(function(r){ var k=String(r.tag_ad||'').trim(); (byTag[k]=byTag[k]||[]).push(r); });
+    DB.tags.forEach(function(t){
+      var ev=motorDegisimleri(t), yok=Array.isArray(t.mdYok)?t.mdYok:[], gelen=byTag[t.name]||[], ids={}, d0=0;
+      gelen.forEach(function(r){ ids[r.id]=r; });
+      var kalan=ev.filter(function(e){ return !e.bid || ids[e.bid]; }); // Bakim Takip'te silinenler
+      d0+=ev.length-kalan.length;
+      gelen.forEach(function(r){
+        if(yok.indexOf(r.id)>=0) return;
+        var dt=new Date(String(r.tarih||'').replace(' ','T')); if(isNaN(dt)) return;
+        var e={ ts:dt.getTime(), date:_pad2(dt.getDate())+'.'+_pad2(dt.getMonth()+1)+'.'+dt.getFullYear(),
+                time:_pad2(dt.getHours())+':'+_pad2(dt.getMinutes()), not:String(r.aciklama||'').slice(0,300), bid:r.id, kaynak:'Bakim Takip' };
+        var var_=kalan.filter(function(x){ return x.bid===r.id; })[0];
+        if(var_){
+          if(var_.ts!==e.ts||var_.not!==e.not){ var_.ts=e.ts; var_.date=e.date; var_.time=e.time; var_.not=e.not; d0++; }
+          return;
+        }
+        if(kalan.some(function(x){ return !x.bid && x.date===e.date; })) return; // ayni gun Termal'de girilmis
+        if(kalan.some(function(x){ return x.ts===e.ts; })) e.ts+=1;
+        kalan.push(e); d0++; eklenen++;
+      });
+      if(d0){ t.motorDegisim=kalan.sort(function(a,b){ return a.ts-b.ts; }); degisen+=d0; }
+    });
+    if(degisen){
+      dbSave();
+      if(eklenen) showToast('Bakim Takip\'ten '+eklenen+' motor degisimi alindi','success');
+      try{ navigate(currentPage,currentContext,false); }catch(e){}
+    }
+    return degisen;
+  }).catch(function(e){
+    if(e.status===401||e.status===403) return 0; // oturum yok/dolmus: sessizce atla (Yedek sayfasi uyarir)
+    console.warn('Bakim Takip motor degisimleri alinamadi:', e.message); return 0;
+  });
+}
+(function(){
+  var asil=uniteVerisiGetir;
+  uniteVerisiGetir=function(a,f){ return asil(a,f).then(function(r){ setTimeout(bakimDegisimAl, 400); return r; }); };
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState==='visible' && Date.now()-_bakimMdZaman>30000) bakimDegisimAl();
+  });
+})();
 
 function uniteYukleVeTagAc(uniteAdi, tagAdi){
   uniteVerisiGetir(uniteAdi).then(function(){
@@ -1467,7 +1525,7 @@ function motorDegisimSatiri(tagName, e, tagGoster){
   return '<div class="meas-row" style="border-left:3px solid var(--green);background:rgba(0,200,83,.05)">'+
     '<div class="meas-temp" style="color:var(--green);font-size:18px">&#128295;</div>'+
     '<div class="meas-meta"><div class="meas-date">'+(tagGoster?'<b>'+tagName+'</b> &middot; ':'')+e.date+' '+e.time+'</div>'+
-    '<div class="meas-note" style="color:var(--green);font-weight:700">MOTOR DEGISTI</div>'+
+    '<div class="meas-note" style="color:var(--green);font-weight:700">MOTOR DEGISTI'+(e.bid?' <span style="font-weight:400;color:var(--text-dim)">&middot; Bakim Takip</span>':'')+'</div>'+
     (e.not?'<div class="meas-note">'+_esc(e.not)+'</div>':'')+'</div>'+
     '<button class="btn btn-sm btn-danger" onclick="confirmDelMotorDegisim(\''+tagName+'\','+e.ts+')">✕</button></div>';
 }
@@ -1508,6 +1566,8 @@ function confirmDelMotorDegisim(tagName, ts){
 function doDelMotorDegisim(tagName, ts){
   var t=getTag(tagName); if(!t) return;
   silinenEkle('md', t.name+'|'+ts);
+  var sil=motorDegisimleri(t).filter(function(x){ return x.ts===ts; })[0];
+  if(sil && sil.bid){ t.mdYok=(Array.isArray(t.mdYok)?t.mdYok:[]).concat([sil.bid]); } // Bakim Takip'ten tekrar alinmasin
   t.motorDegisim=motorDegisimleri(t).filter(function(x){ return x.ts!==ts; });
   dbSave(); closeModal(); showToast('Motor degisim kaydi silindi','warn');
   navigate(currentPage,currentContext,false);

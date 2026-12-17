@@ -35,7 +35,9 @@
   td.s{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
   td .not{color:var(--muted);font-size:12px}
   .rk{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
-  .md{background:var(--chip);border-left:3px solid var(--brand);padding:6px 8px;border-radius:4px;font-size:13px;margin-bottom:6px}
+  .md{background:#eefaf2;border:1.5px dashed #00a650;padding:6px 8px;border-radius:6px;font-size:13px;margin-bottom:6px;color:#0b5d2e}
+  .mdbanner{background:#eefaf2;border:2px dashed #00a650;color:#0b5d2e;border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+  tr.mdr td{border-top:2px dashed #00a650;border-bottom:2px dashed #00a650;background:#f2fbf5;color:#0b5d2e;font-size:13px;font-weight:600}
   .btn{display:block;text-align:center;background:var(--brand);color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:12px;margin-top:4px}
   .bos,.hata{text-align:center;color:var(--muted);padding:28px 12px}
   .hata b{display:block;color:var(--bad);font-size:18px;margin-bottom:6px}
@@ -188,6 +190,17 @@
     html += beslemeHtml(tag);
     html += motorHtml(tag);
 
+    // Motor degisimleri: Termal Takip (motor_degisim) + Bakim Takip; ayni gun girilenler tek gosterilir
+    var gunler = {}, deg = [];
+    mb.filter(function (b) { return b.tur === "Motor değişimi"; }).concat(md).forEach(function (e) {
+      var g = tYaz(tarih(e.tarih)); if (gunler[g]) return; gunler[g] = 1; deg.push(e);
+    });
+    deg.sort(function (a, b) { return zt(b.tarih) - zt(a.tarih); });
+    // Son olcumden sonra motor degistiyse: yeni motorla olcum bekleniyor
+    if (deg.length && (!son || zt(deg[0].tarih) >= zt(son.olcum_tarihi)))
+      html += '<div class="mdbanner"><b>Motor değişti · ' + esc(tYaz(tarih(deg[0].tarih))) + "</b><br>Yeni motorla henüz sıcaklık ölçümü yok." +
+        (deg[0].aciklama ? "<br>" + esc(deg[0].aciklama) : "") + "</div>";
+
     // Durum
     if (!son) html += '<div class="durum none"><div class="dot"></div><div><b>Henüz ölçüm yok</b></div></div>';
     else {
@@ -202,8 +215,9 @@
 
     // Grafik (eskiden yeniye son 30 ölcum)
     var g = olc.slice(0, 30).reverse();
-    if (g.length >= 2) html += '<section class="card"><h2>Son ' + g.length + " ölçüm</h2>" + grafik(g, sari, kirmizi) +
-      '<div class="lejant"><span><i style="background:#0f3d5e"></i>Motor</span><span><i style="background:#7aa7c7"></i>Ortam</span><span><i style="background:#e0a100"></i>Sarı</span><span><i style="background:#d33"></i>Kırmızı</span></div></section>';
+    if (g.length >= 2) html += '<section class="card"><h2>Son ' + g.length + " ölçüm</h2>" + grafik(g, sari, kirmizi, deg, olc[g.length]) +
+      '<div class="lejant"><span><i style="background:#0f3d5e"></i>Motor</span><span><i style="background:#7aa7c7"></i>Ortam</span><span><i style="background:#e0a100"></i>Sarı</span><span><i style="background:#d33"></i>Kırmızı</span>' +
+      (deg.length ? '<span><i style="background:none;border-top:2px dashed #00a650;height:0"></i>Motor değişti</span>' : "") + "</div></section>";
 
     // Bakim / yaglama (Bakim Takip)
     var bakim = mb.filter(function (b) { return b.tur !== "Motor değişimi"; });
@@ -219,12 +233,6 @@
       if (oz.length) html += '<section class="card"><h2>Bakım özeti</h2><dl class="ozet">' + oz.map(function (x) { return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl></section>";
     }
 
-    // Motor degisimleri: Termal Takip (motor_degisim) + Bakim Takip; ayni gun girilenler tek gosterilir
-    var gunler = {}, deg = [];
-    mb.filter(function (b) { return b.tur === "Motor değişimi"; }).concat(md).forEach(function (e) {
-      var g = tYaz(tarih(e.tarih)); if (gunler[g]) return; gunler[g] = 1; deg.push(e);
-    });
-    deg.sort(function (a, b) { return zt(b.tarih) - zt(a.tarih); });
     if (deg.length) html += '<section class="card"><h2>Motor değişimleri</h2>' + deg.map(function (e) {
       return '<div class="md"><b>' + esc(tYaz(tarih(e.tarih), false)) + "</b>" + (e.aciklama ? " · " + esc(e.aciklama) : "") + "</div>";
     }).join("") + "</section>";
@@ -238,19 +246,25 @@
     // Gecmis tablo
     html += '<section class="card"><h2>Geçmiş sıcaklık ölçümleri (' + olc.length + (olc.length === 200 ? "+" : "") + ")</h2>";
     if (!olc.length) html += '<div class="bos">Kayıt yok.</div>';
-    else html += "<table><thead><tr><th>Tarih</th><th>Motor</th><th>Ortam</th><th>ΔT</th></tr></thead><tbody>" + olc.slice(0, 50).map(function (m) {
+    else html += "<table><thead><tr><th>Tarih</th><th>Motor</th><th>Ortam</th><th>ΔT</th></tr></thead><tbody>" + olc.slice(0, 50).map(function (m, i) {
+      // Bu olcumden sonra (bir ustteki daha yeni olcumden once) motor degistiyse arasina yesil kesikli satir
+      var ust = i ? zt(olc[i - 1].olcum_tarihi) : Infinity, bu = zt(m.olcum_tarihi);
+      var ara = deg.filter(function (e) { var t = zt(e.tarih); return t >= bu && t < ust; }).map(function (e) {
+        return '<tr class="mdr"><td colspan="4">&#8635; Motor değişti · ' + esc(tYaz(tarih(e.tarih))) + (e.aciklama ? '<br><span style="font-weight:400">' + esc(e.aciklama) + "</span>" : "") + "</td></tr>";
+      }).join("");
       var renk = m.sicaklik >= kirmizi ? "#d33" : m.sicaklik >= sari ? "#e0a100" : "#2e9d5b";
       var d = m.ortam ? m.sicaklik - m.ortam : null;
-      return "<tr><td>" + esc(tYaz(tarih(m.olcum_tarihi), true)) + (m.aciklama ? '<br><span class="not">' + esc(m.aciklama) + "</span>" : "") +
+      var satir = "<tr><td>" + esc(tYaz(tarih(m.olcum_tarihi), true)) + (m.aciklama ? '<br><span class="not">' + esc(m.aciklama) + "</span>" : "") +
         '</td><td class="s"><span class="rk" style="background:' + renk + '"></span>' + n1(m.sicaklik) + '</td><td class="s">' + (m.ortam ? n1(m.ortam) : "–") +
         '</td><td class="s">' + (d !== null ? n1(d) : "–") + "</td></tr>";
+      return ara + satir;
     }).join("") + "</tbody></table>" + (olc.length > 50 ? '<div class="bos" style="padding:10px">Son 50 ölçüm gösteriliyor.</div>' : "");
     html += "</section>";
 
     main.innerHTML = html;
   }
 
-  function grafik(g, sari, kirmizi) {
+  function grafik(g, sari, kirmizi, deg, onceki) {
     var W = 680, H = 220, L = 36, R = 8, T = 10, B = 26;
     var vals = [sari, kirmizi];
     g.forEach(function (m) { vals.push(m.sicaklik); if (m.ortam) vals.push(m.ortam); });
@@ -267,6 +281,20 @@
     if (amb.length >= 2) s += '<polyline fill="none" stroke="#7aa7c7" stroke-width="2" points="' + amb.join(" ") + '"/>';
     s += '<polyline fill="none" stroke="#0f3d5e" stroke-width="2.5" points="' + g.map(function (m, i) { return x(i) + "," + y(m.sicaklik); }).join(" ") + '"/>';
     g.forEach(function (m, i) { s += '<circle cx="' + x(i) + '" cy="' + y(m.sicaklik) + '" r="3" fill="#0f3d5e"/>'; });
+    // Motor degisimleri: yesil kesikli dikey cizgi (Termal Takip grafigiyle ayni mantik:
+    // cizgi, degisimden sonraki ilk olcumun hemen oncesine cizilir; sonrasinda olcum yoksa sag kenara)
+    var zt = function (v) { var d = tarih(v); return d ? d.getTime() : 0; };
+    var altSinir = onceki ? zt(onceki.olcum_tarihi) : -Infinity;
+    (deg || []).forEach(function (e) {
+      var t = zt(e.tarih), j = -1;
+      for (var k = 0; k < g.length; k++) { if (zt(g[k].olcum_tarihi) > t) { j = k; break; } }
+      var cx;
+      if (j < 0) cx = W - R - 2;
+      else if (j === 0) { if (!onceki || t < altSinir) return; cx = L + 3; } // ilk olcumden onceki degisim cizilmez (Termal'deki gibi)
+      else cx = (x(j - 1) + x(j)) / 2;
+      s += '<line x1="' + cx + '" x2="' + cx + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#00a650" stroke-width="2" stroke-dasharray="5 4"/>';
+      s += '<text x="' + Math.min(cx + 4, W - R - 92) + '" y="' + (T + 12) + '" font-size="11" font-weight="600" fill="#00a650">Motor değişti</text>';
+    });
     var ilk = tarih(g[0].olcum_tarihi), sonT = tarih(g[g.length - 1].olcum_tarihi);
     s += '<text x="' + L + '" y="' + (H - 6) + '" font-size="11" fill="#5b6775">' + tYaz(ilk) + "</text>";
     s += '<text x="' + (W - R) + '" y="' + (H - 6) + '" font-size="11" fill="#5b6775" text-anchor="end">' + tYaz(sonT) + "</text>";
