@@ -36,6 +36,9 @@
   .dot{width:12px;height:12px;border-radius:50%;background:currentColor;margin-top:6px;flex:none}
   .kayit{border-left:3px solid var(--brand);padding:2px 0 2px 12px;margin:0 0 18px}
   .kayit:last-child{margin-bottom:0}
+  .kayit.acik{border-left-color:var(--bad)}.kayit.cozuldu{border-left-color:var(--ok)}
+  .tur.acik{background:var(--badbg);color:var(--bad)}.tur.cozuldu{background:var(--okbg);color:var(--ok)}
+  .card.aktif{border:2px solid var(--bad)}.card.aktif h2{color:var(--bad)}
   .kayit .ust{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
   .kayit .tarih{font-weight:700}
   .tur{font-size:12px;background:var(--chip);border-radius:999px;padding:2px 9px;color:var(--brand);font-weight:600}
@@ -171,8 +174,10 @@
       return Promise.all([
         api("/api/collections/bakim_kayitlari/records?perPage=200&skipTotal=1&sort=-tarih,-created&filter=" + f),
         // Chiller ise son olcum (yoksa / izin yoksa kart yine acilir)
-        k.tur === "Chiller" ? api("/api/collections/chiller_olcumleri/records?perPage=1&skipTotal=1&sort=-olcum_tarihi&filter=" + f).catch(function () { return { items: [] }; }) : { items: [] }
-      ]).then(function (r) { ciz(k, r[0].items || [], (r[1].items || [])[0]); });
+        k.tur === "Chiller" ? api("/api/collections/chiller_olcumleri/records?perPage=1&skipTotal=1&sort=-olcum_tarihi&filter=" + f).catch(function () { return { items: [] }; }) : { items: [] },
+        // Ariza / not kayitlari (tablo yoksa kart yine acilir)
+        api("/api/collections/kompresor_notlari/records?perPage=200&skipTotal=1&sort=-tarih,-created&filter=" + f).catch(function () { return { items: [] }; })
+      ]).then(function (r) { ciz(k, r[0].items || [], (r[1].items || [])[0], r[2].items || []); });
     })
     .catch(function (e) {
       hata("Bağlantı hatası", "Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin. (" + e.message + ")");
@@ -215,19 +220,38 @@
     return '<section class="card"><h2>Son ölçüm · ' + esc(tarihYaz(o.olcum_tarihi)) + '</h2><dl>' + l.map(function (x) {
       return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl></section>";
   }
-  function ciz(k, kayitlar, chOlc) {
+  function dosyaHtml(r) {
+    var dosya = Array.isArray(r.dosyalar) ? r.dosyalar : [];
+    if (!dosya.length) return "";
+    return '<div class="dosyalar">' + dosya.map(function (f) {
+      var url = "/api/files/" + encodeURIComponent(r.collectionId) + "/" + encodeURIComponent(r.id) + "/" + encodeURIComponent(f);
+      return /\.pdf$/i.test(f)
+        ? '<a href="' + url + '" target="_blank" rel="noopener"><div class="pdf">PDF</div></a>'
+        : '<a href="' + url + '" target="_blank" rel="noopener"><img loading="lazy" alt="" src="' + url + '?thumb=480x0"></a>';
+    }).join("") + "</div>";
+  }
+  function notHtml(n) {
+    var c = n.durum === "Açık" ? "acik" : "cozuldu";
+    return '<article class="kayit ' + c + '"><div class="ust"><span class="tarih">' + esc(tarihYaz(n.tarih)) + '</span><span class="tur">' + esc(n.tur) +
+      '</span><span class="tur ' + c + '">' + esc(n.durum) + '</span></div><p class="is">' + esc(n.aciklama) + "</p>" +
+      (n.cozum ? '<div class="meta" style="margin-top:6px;white-space:pre-line"><b>Yapılan' + (n.cozum_tarihi ? " (" + esc(tarihYaz(n.cozum_tarihi)) + ")" : "") + ":</b> " + esc(n.cozum) + "</div>" : "") +
+      dosyaHtml(n) + "</article>";
+  }
+  function ciz(k, kayitlar, chOlc, notlar) {
     document.title = k.kod + " – Bakım Kartı";
     document.getElementById("hKod").textContent = k.kod;
     document.getElementById("hAd").textContent = k.ad || ((k.marka || "") + " " + (k.model || "")).trim() || "Kompresör";
     document.getElementById("hAlt").textContent = k.konum || "";
 
     var html = beslemeHtml(k);
+    var aciklar = notlar.filter(function (n) { return n.durum === "Açık"; });
+    if (aciklar.length) html += '<section class="card aktif"><h2>Aktif arıza / not (' + aciklar.length + ")</h2>" + aciklar.map(notHtml).join("") + "</section>";
 
     // Durum kartı: en son kaydın sonraki bakım bilgisine göre
     var son = kayitlar[0];
     var bugun = new Date(); bugun.setHours(0, 0, 0, 0);
     if (!son) {
-      html += '<div class="durum none"><div class="dot"></div><div><b>Henüz bakım kaydı yok</b></div></div>';
+      html += '<div class="durum none"><div class="dot"></div><div><b>Periyodik bakım henüz girilmemiş</b></div></div>';
     } else {
       var hedefT = tarihParse(son.sonraki_bakim_tarih);
       var hedefS = son.sonraki_bakim_saat || (son.calisma_saati && k.bakim_periyodu_saat ? son.calisma_saati + k.bakim_periyodu_saat : 0);
@@ -261,10 +285,15 @@
       }).join("") + "</div>" : "") + "</section>";
     }
 
-    // Bakım geçmişi
-    html += '<section class="card"><h2>Bakım geçmişi (' + kayitlar.length + ")</h2>";
-    if (!kayitlar.length) html += '<div class="bos">Kayıt bulunmuyor.</div>';
-    kayitlar.forEach(function (r) {
+    // Geçmiş: bakımlar + çözülen arızalar, yeniden eskiye tek listede
+    var gecmis = kayitlar.map(function (r) { return { t: r.tarih, bakim: r }; })
+      .concat(notlar.filter(function (n) { return n.durum !== "Açık"; }).map(function (n) { return { t: n.cozum_tarihi || n.tarih, not: n }; }))
+      .sort(function (x, y) { return (tarihParse(y.t) || 0) - (tarihParse(x.t) || 0); });
+    html += '<section class="card"><h2>Geçmiş · yapılan işler (' + gecmis.length + ")</h2>";
+    if (!gecmis.length) html += '<div class="bos">Kayıt bulunmuyor.</div>';
+    gecmis.forEach(function (g) {
+      if (g.not) { html += notHtml(g.not); return; }
+      var r = g.bakim;
       var meta = [r.firma, r.teknisyen, r.calisma_saati ? sayi(r.calisma_saati) + " saat" : ""].filter(Boolean);
       html += '<article class="kayit"><div class="ust"><span class="tarih">' + esc(tarihYaz(r.tarih)) + "</span>" +
         (r.bakim_turu ? '<span class="tur">' + esc(r.bakim_turu) + "</span>" : "") + "</div>";
@@ -273,15 +302,7 @@
       var parca = Array.isArray(r.degisen_parcalar) ? r.degisen_parcalar : [];
       if (parca.length) html += '<div class="chips">' + parca.map(function (x) { return "<span>" + esc(x) + "</span>"; }).join("") + "</div>";
       if (r.notlar) html += '<div class="meta" style="margin-top:6px">Not: ' + esc(r.notlar) + "</div>";
-      var dosya = Array.isArray(r.dosyalar) ? r.dosyalar : [];
-      if (dosya.length) {
-        html += '<div class="dosyalar">' + dosya.map(function (f) {
-          var url = "/api/files/" + encodeURIComponent(r.collectionId) + "/" + encodeURIComponent(r.id) + "/" + encodeURIComponent(f);
-          return /\.pdf$/i.test(f)
-            ? '<a href="' + url + '" target="_blank" rel="noopener"><div class="pdf">PDF</div></a>'
-            : '<a href="' + url + '" target="_blank" rel="noopener"><img loading="lazy" alt="" src="' + url + '?thumb=480x0"></a>';
-        }).join("") + "</div>";
-      }
+      html += dosyaHtml(r);
       html += "</article>";
     });
     html += "</section>";
