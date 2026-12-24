@@ -36,6 +36,9 @@
   .dot{width:12px;height:12px;border-radius:50%;background:currentColor;margin-top:6px;flex:none}
   .kayit{border-left:3px solid var(--brand);padding:2px 0 2px 12px;margin:0 0 18px}
   .kayit:last-child{margin-bottom:0}
+  .bos.kucuk{padding:8px}
+  details .kayit:first-of-type{margin-top:14px}
+  summary{cursor:pointer;color:var(--brand);font-weight:600;font-size:14px;padding:8px 0}
   .kayit.acik{border-left-color:var(--bad)}.kayit.cozuldu{border-left-color:var(--ok)}
   .tur.acik{background:var(--badbg);color:var(--bad)}.tur.cozuldu{background:var(--okbg);color:var(--ok)}
   .card.aktif{border:2px solid var(--bad)}.card.aktif h2{color:var(--bad)}
@@ -173,11 +176,11 @@
       var f = encodeURIComponent("kompresor='" + k.id + "'");
       return Promise.all([
         api("/api/collections/bakim_kayitlari/records?perPage=200&skipTotal=1&sort=-tarih,-created&filter=" + f),
-        // Chiller ise son olcum (yoksa / izin yoksa kart yine acilir)
-        k.tur === "Chiller" ? api("/api/collections/chiller_olcumleri/records?perPage=1&skipTotal=1&sort=-olcum_tarihi&filter=" + f).catch(function () { return { items: [] }; }) : { items: [] },
+        // Olcumler (tablo yoksa / izin yoksa kart yine acilir)
+        api("/api/collections/" + (k.tur === "Chiller" ? "chiller_olcumleri" : "kompresor_olcumleri") + "/records?perPage=200&skipTotal=1&sort=-olcum_tarihi&filter=" + f).catch(function () { return { items: [] }; }),
         // Ariza / not kayitlari (tablo yoksa kart yine acilir)
         api("/api/collections/kompresor_notlari/records?perPage=200&skipTotal=1&sort=-tarih,-created&filter=" + f).catch(function () { return { items: [] }; })
-      ]).then(function (r) { ciz(k, r[0].items || [], (r[1].items || [])[0], r[2].items || []); });
+      ]).then(function (r) { ciz(k, r[0].items || [], r[1].items || [], r[2].items || []); });
     })
     .catch(function (e) {
       hata("Bağlantı hatası", "Sunucuya ulaşılamadı. Biraz sonra tekrar deneyin. (" + e.message + ")");
@@ -192,9 +195,8 @@
     return '<section class="card besleme"><h2>&#9889;&#xFE0E; Elektrik besleme</h2><dl>' + l.map(function (x) {
       return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl></section>";
   }
-  // Chiller son olcum ozeti
-  function chillerHtml(o) {
-    if (!o) return "";
+  // Chiller olcumunun satirlari
+  function chillerSatir(o) {
     function n(v, d) { return (v || v === 0) && v !== "" ? Number(v).toLocaleString("tr-TR", { maximumFractionDigits: d == null ? 1 : d }) : ""; }
     function var_(v) { return v !== undefined && v !== null && v !== "" && Number(v) !== 0; }
     var l = [];
@@ -216,9 +218,26 @@
       if (var_(o[d + "saat"])) p.push(n(o[d + "saat"], 0) + " h");
       if (p.length) l.push(["Devre " + i, p.join(" · ")]);
     });
-    if (!l.length) return "";
-    return '<section class="card"><h2>Son ölçüm · ' + esc(tarihYaz(o.olcum_tarihi)) + '</h2><dl>' + l.map(function (x) {
-      return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl></section>";
+    return l;
+  }
+  function kompresorSatir(o) {
+    return [["Çalışma saati", o.calisma_saati, "h"], ["Yükte saat", o.yuk_saati, "h"], ["Basınç", o.basinc, "bar"],
+      ["Vida / çıkış sıcaklığı", o.cikis_sicaklik, "°C"], ["Ortam sıcaklığı", o.ortam, "°C"], ["Akım", o.akim, "A"]]
+      .filter(function (x) { return x[1] !== undefined && x[1] !== null && x[1] !== "" && Number(x[1]) !== 0; })
+      .map(function (x) { return [x[0], sayi(x[1]) + " " + x[2]]; });
+  }
+  // Ilk 5 kayit acik, eskiler dokununca acilir
+  function liste(l) {
+    return l.slice(0, 5).join("") + (l.length > 5 ? '<details><summary>Eski kayıtları göster (' + (l.length - 5) + ")</summary>" + l.slice(5).join("") + "</details>" : "");
+  }
+  function bolum(baslik, l, bos) {
+    return '<section class="card"><h2>' + baslik + " (" + l.length + ")</h2>" + (l.length ? liste(l) : '<div class="bos kucuk">' + bos + "</div>") + "</section>";
+  }
+  function olcumHtml(k, o) {
+    var l = k.tur === "Chiller" ? chillerSatir(o) : kompresorSatir(o);
+    return '<article class="kayit"><div class="ust"><span class="tarih">' + esc(tarihYaz(o.olcum_tarihi)) + "</span></div>" +
+      (l.length ? '<dl style="margin-top:6px">' + l.map(function (x) { return "<dt>" + esc(x[0]) + "</dt><dd>" + esc(x[1]) + "</dd>"; }).join("") + "</dl>" : "") +
+      (o.aciklama ? '<div class="meta" style="margin-top:6px;white-space:pre-line">Not: ' + esc(o.aciklama) + "</div>" : "") + "</article>";
   }
   function dosyaHtml(r) {
     var dosya = Array.isArray(r.dosyalar) ? r.dosyalar : [];
@@ -237,7 +256,7 @@
       (n.cozum ? '<div class="meta" style="margin-top:6px;white-space:pre-line"><b>Yapılan' + (n.cozum_tarihi ? " (" + esc(tarihYaz(n.cozum_tarihi)) + ")" : "") + ":</b> " + esc(n.cozum) + "</div>" : "") +
       dosyaHtml(n) + "</article>";
   }
-  function ciz(k, kayitlar, chOlc, notlar) {
+  function ciz(k, kayitlar, olcumler, notlar) {
     document.title = k.kod + " – Bakım Kartı";
     document.getElementById("hKod").textContent = k.kod;
     document.getElementById("hAd").textContent = k.ad || ((k.marka || "") + " " + (k.model || "")).trim() || "Kompresör";
@@ -268,8 +287,6 @@
         alt.map(esc).join("<br>") + "</span></div></div>";
     }
 
-    html += chillerHtml(chOlc);
-
     // Makine bilgisi
     var bilgi = [["Tür", k.tur && k.tur !== "Hava kompresörü" ? k.tur : ""], ["Marka", k.marka], ["Model", k.model], ["Seri no", k.seri_no],
       ["Güç", k.guc_kw ? sayi(k.guc_kw) + " kW" : ""], ["Bakım periyodu", k.bakim_periyodu_saat ? sayi(k.bakim_periyodu_saat) + " saat" : ""],
@@ -285,17 +302,16 @@
       }).join("") + "</div>" : "") + "</section>";
     }
 
-    // Geçmiş: bakımlar + çözülen arızalar, yeniden eskiye tek listede
-    var gecmis = kayitlar.map(function (r) { return { t: r.tarih, bakim: r }; })
-      .concat(notlar.filter(function (n) { return n.durum !== "Açık"; }).map(function (n) { return { t: n.cozum_tarihi || n.tarih, not: n }; }))
-      .sort(function (x, y) { return (tarihParse(y.t) || 0) - (tarihParse(x.t) || 0); });
-    html += '<section class="card"><h2>Geçmiş · yapılan işler (' + gecmis.length + ")</h2>";
-    if (!gecmis.length) html += '<div class="bos">Kayıt bulunmuyor.</div>';
-    gecmis.forEach(function (g) {
-      if (g.not) { html += notHtml(g.not); return; }
-      var r = g.bakim;
+    // Bakım / Ölçüm / Arıza-not: üçü de her zaman görünür
+    html += bolum("Bakım", kayitlar.map(bakimHtml), "Bakım kaydı yok.");
+    html += bolum("Ölçüm", olcumler.map(function (o) { return olcumHtml(k, o); }), "Ölçüm kaydı yok.");
+    var cozulen = notlar.filter(function (n) { return n.durum !== "Açık"; });
+    html += bolum("Arıza / not geçmişi", cozulen.map(notHtml), aciklar.length ? "Çözülen kayıt yok. Açık olanlar yukarıda." : "Arıza / not kaydı yok.");
+    main.innerHTML = html;
+  }
+  function bakimHtml(r) {
       var meta = [r.firma, r.teknisyen, r.calisma_saati ? sayi(r.calisma_saati) + " saat" : ""].filter(Boolean);
-      html += '<article class="kayit"><div class="ust"><span class="tarih">' + esc(tarihYaz(r.tarih)) + "</span>" +
+      var html = '<article class="kayit"><div class="ust"><span class="tarih">' + esc(tarihYaz(r.tarih)) + "</span>" +
         (r.bakim_turu ? '<span class="tur">' + esc(r.bakim_turu) + "</span>" : "") + "</div>";
       if (meta.length) html += '<div class="meta">' + meta.map(esc).join(" · ") + "</div>";
       if (r.yapilan_is) html += '<p class="is">' + esc(r.yapilan_is) + "</p>";
@@ -303,10 +319,7 @@
       if (parca.length) html += '<div class="chips">' + parca.map(function (x) { return "<span>" + esc(x) + "</span>"; }).join("") + "</div>";
       if (r.notlar) html += '<div class="meta" style="margin-top:6px">Not: ' + esc(r.notlar) + "</div>";
       html += dosyaHtml(r);
-      html += "</article>";
-    });
-    html += "</section>";
-    main.innerHTML = html;
+      return html + "</article>";
   }
 })();
 </script>

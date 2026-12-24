@@ -660,9 +660,9 @@ function kurulumYap(){
     return kuralDuzelt('bakim_kayitlari',{ listRule:AUTH+' || kompresor.qr_token = @request.headers.x_qr_token', viewRule:AUTH+' || kompresor.qr_token = @request.headers.x_qr_token',
       createRule:AUTH, updateRule:AUTH, deleteRule:AUTH });
   }).then(function(){
-    // QR kartinda aktif arizalar ve yapilanlar gorunsun: ekipmanin QR anahtariyla salt okuma
+    // QR kartinda olcumler, aktif arizalar ve yapilanlar gorunsun: ekipmanin QR anahtariyla salt okuma
     var n=AUTH+' || (kompresor.qr_token != "" && kompresor.qr_token = @request.headers.x_qr_token)';
-    return kuralDuzelt('kompresor_notlari',{ listRule:n, viewRule:n });
+    return kuralDuzelt('kompresor_notlari',{ listRule:n, viewRule:n }).then(function(){ return kuralDuzelt('kompresor_olcumleri',{ listRule:n, viewRule:n }); });
   }).then(function(){
     return kuralDuzelt('users',{ createRule:null });
   }).then(function(){
