@@ -660,6 +660,10 @@ function kurulumYap(){
     return kuralDuzelt('bakim_kayitlari',{ listRule:AUTH+' || kompresor.qr_token = @request.headers.x_qr_token', viewRule:AUTH+' || kompresor.qr_token = @request.headers.x_qr_token',
       createRule:AUTH, updateRule:AUTH, deleteRule:AUTH });
   }).then(function(){
+    // QR kartinda olcumler, aktif arizalar ve yapilanlar gorunsun: ekipmanin QR anahtariyla salt okuma
+    var n=AUTH+' || (kompresor.qr_token != "" && kompresor.qr_token = @request.headers.x_qr_token)';
+    return kuralDuzelt('kompresor_notlari',{ listRule:n, viewRule:n }).then(function(){ return kuralDuzelt('kompresor_olcumleri',{ listRule:n, viewRule:n }); });
+  }).then(function(){
     return kuralDuzelt('users',{ createRule:null });
   }).then(function(){
     // Elektrik besleme bilgisi (QR kartinda gorunur): motorlar ve kompresorler
@@ -712,8 +716,18 @@ function kurulumYap(){
 
 // ═══════════════ KOMPRESOR LISTESI ═══════════════
 var DUZEY={ none:0, ok:1, warn:2, bad:3 };
-function kmpDurum(k, son, sonOlc){
-  var r={ sinif:'none', baslik:'Bakım kaydı yok', alt:[] };
+// Ariza/not kayitlari bakim sayilmaz (periyot sayacini sifirlamamali) ama durum kartinda ayrica gorunur
+function arizaOzeti(l){
+  var a=(l||[]).filter(function(n){ return n.tur==='Arıza'; })[0];
+  return a ? 'Son arıza: '+tarihYaz(a.tarih)+' · '+a.durum : '';
+}
+function kmpDurum(k, son, sonOlc, notlar){
+  var r=bakimDurumu(k, son, sonOlc), a=arizaOzeti(notlar);
+  if(a) r.alt.push(a);
+  return r;
+}
+function bakimDurumu(k, son, sonOlc){
+  var r={ sinif:'none', baslik:'Periyodik bakım henüz girilmemiş', alt:[] };
   if(!son) return r;
   r.sinif='ok'; r.baslik='Son bakım: '+tarihYaz(son.tarih);
   function yukselt(s, b){ if(DUZEY[s]>DUZEY[r.sinif] || (DUZEY[s]===DUZEY[r.sinif] && s!=='ok')){ r.sinif=s; r.baslik=b; } }
@@ -740,22 +754,23 @@ GORUNUMLER.kmpListe=function(){
     tumu('kompresorler','','kod'),
     tumu('bakim_kayitlari','','-tarih,-created','id,kompresor,tarih,calisma_saati,sonraki_bakim_saat,sonraki_bakim_tarih'),
     tumu('kompresor_olcumleri','','-olcum_tarihi','kompresor,olcum_tarihi,calisma_saati').then(function(x){ KURULUM_TAMAM=true; return x; }, function(e){ if(e.status===404){ KURULUM_TAMAM=false; return []; } throw e; }),
-    tumu('kompresor_notlari',"durum='Açık'",'','kompresor').catch(function(e){ if(e.status===404) return []; throw e; })
+    tumu('kompresor_notlari','','-tarih,-created','id,kompresor,tarih,tur,durum').catch(function(e){ if(e.status===404) return []; throw e; })
   ]).then(function(r){
     if(GORUNUM.v!=='kmpListe') return;
-    var kmp=r[0], sonB={}, sonO={}, acik={};
+    var kmp=r[0], sonB={}, sonO={}, acik={}, notlar={};
     if(kmp.length) ETIKET_FOTO_VAR=('etiket_foto' in kmp[0]);
     r[1].forEach(function(b){ if(!sonB[b.kompresor]) sonB[b.kompresor]=b; });
     r[2].forEach(function(o){ if(!sonO[o.kompresor] && dolu(o.calisma_saati)) sonO[o.kompresor]=o; });
-    r[3].forEach(function(n){ acik[n.kompresor]=(acik[n.kompresor]||0)+1; });
+    r[3].forEach(function(n){ (notlar[n.kompresor]=notlar[n.kompresor]||[]).push(n); if(n.durum==='Açık') acik[n.kompresor]=(acik[n.kompresor]||0)+1; });
     var h=kurulumUyarisi();
     if(!kmp.length) h+='<div class="kart bos">'+(KURULUM_TAMAM===false?'Kurulumdan sonra kompresörler burada görünecek.':'Henüz kompresör yok.')+'</div>';
     kmp.forEach(function(k){
-      var d=kmpDurum(k, sonB[k.id], sonO[k.id]);
+      var d=kmpDurum(k, sonB[k.id], sonO[k.id]), ariza=arizaOzeti(notlar[k.id]);
       h+='<div class="liste-oge" onclick="git(\'kmpDetay\',{id:\''+k.id+'\'})"><div class="nokta '+d.sinif+'"></div><div class="ana">'+
         '<div class="ad">'+esc(k.kod)+(k.ad?' <span style="color:var(--mid);font-weight:600">· '+esc(k.ad)+'</span>':'')+'</div>'+
         (k.tur&&k.tur!=='Hava kompresörü'?'<span class="rozet">'+esc(k.tur)+'</span>':'')+
         '<div class="acik">'+esc(d.baslik)+(k.konum?' · '+esc(k.konum):'')+'</div>'+
+        (ariza?'<div class="acik">'+esc(ariza)+'</div>':'')+
         (acik[k.id]?'<span class="rozet kirmizi">'+acik[k.id]+' açık arıza/not</span>':'')+
         '</div><div class="ok-sag">&#8250;</div></div>';
     });
@@ -810,7 +825,7 @@ GORUNUMLER.kmpDetay=function(p){
     KMP={ k:r[0].k, bakim:r[1], olcum:r[0].o, notlar:r[2] };
     var k=KMP.k; baslik(k.kod);
     var sonOlc=null; KMP.olcum.some(function(o){ if(dolu(o.calisma_saati)){ sonOlc=o; return true; } });
-    var d=kmpDurum(k, KMP.bakim[0], sonOlc);
+    var d=kmpDurum(k, KMP.bakim[0], sonOlc, KMP.notlar);
     var h=kurulumUyarisi()+'<div class="durum '+d.sinif+'"><div class="nokta '+d.sinif+'"></div><div><b>'+esc(d.baslik)+'</b><span>'+d.alt.map(esc).join('<br>')+'</span></div></div>';
     var bilgi=[['Tür',k.tur],['Ad',k.ad],['Marka / model',[k.marka,k.model].filter(Boolean).join(' ')],['Seri no',k.seri_no],['Güç',dolu(k.guc_kw)?sayiYaz(k.guc_kw)+' kW':''],
       ['Periyot',dolu(k.bakim_periyodu_saat)?sayiYaz(k.bakim_periyodu_saat,0)+' saat':''],['Konum',k.konum],['Not',k.notlar]].filter(function(x){ return x[1]; });
