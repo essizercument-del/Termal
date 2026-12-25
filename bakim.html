@@ -26,7 +26,7 @@ html,body{background:var(--bg);color:var(--text);font-family:var(--mono);font-si
 #baslik{font-family:var(--head);font-size:18px;font-weight:800;letter-spacing:1.5px;color:var(--accent);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
 #ayarBtn{background:none;border:none;color:var(--mid);font-size:18px;cursor:pointer;padding:4px}
 #icerik{padding:66px 12px 76px;max-width:640px;margin:0 auto}
-#alt{position:fixed;bottom:0;left:0;right:0;z-index:50;height:58px;background:rgba(8,12,20,.97);border-top:1px solid var(--border);display:grid;grid-template-columns:1fr 1fr}
+#alt{position:fixed;bottom:0;left:0;right:0;z-index:50;height:58px;background:rgba(8,12,20,.97);border-top:1px solid var(--border);display:grid;grid-template-columns:1fr 1fr 1fr}
 #alt button{background:none;border:none;color:var(--dim);font:600 11px var(--mono);letter-spacing:.5px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 #alt button b{font-size:18px;font-weight:400}
 #alt button.aktif{color:var(--accent)}
@@ -104,6 +104,29 @@ textarea.fi{min-height:78px;resize:vertical}
 #tost.hata{border-color:var(--red);color:var(--red)}#tost.iyi{border-color:var(--green);color:var(--green)}
 .log{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:9px;font-size:11px;line-height:1.7;white-space:pre-wrap;margin-top:10px;max-height:300px;overflow:auto}
 .ara{margin-bottom:10px}
+/* Rapor */
+.rap-sec label{display:flex;gap:9px;align-items:center;padding:7px 0;cursor:pointer}
+.rap-sec input[type=checkbox],.tag-sec input{accent-color:var(--accent);width:17px;height:17px;flex:none}
+.rap-tablo{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:4px}
+.rap-tablo th,.rap-tablo td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.rap-tablo th{color:var(--mid);font-weight:600}
+.rap-tablo .sag{text-align:right;white-space:nowrap}
+.rap-tablo tr.top td{font-weight:700}
+.rap-gec{color:var(--red);font-weight:700}.rap-yak{color:var(--yellow);font-weight:700}
+.rap-bas{display:none}
+.tag-sec{max-height:210px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:4px 10px}
+.tag-sec label{display:flex;gap:9px;align-items:center;padding:6px 0;cursor:pointer}
+@media print{
+  :root{--bg:#fff;--surface:#fff;--panel:#f3f5f8;--border:#c9d0da;--text:#111;--mid:#444;--dim:#666;--accent:#0b4a75;--red:#b42318;--yellow:#8a5a00;--green:#1a7f4b}
+  html,body{background:#fff!important;color:#111!important}
+  #ust,#alt,#tost,#perde,.yazdirma{display:none!important}
+  #icerik{max-width:none!important;padding:0!important;margin:0!important}
+  .kart{border:0!important;padding:0!important;margin:0 0 16px!important;background:#fff!important}
+  .rap-bas{display:block;margin-bottom:14px;border-bottom:2px solid #0b4a75;padding-bottom:6px}
+  .rap-bas b{font-size:20px}
+  .rap-tablo{font-size:11px}.rap-tablo thead{display:table-header-group}.rap-tablo tr{break-inside:avoid}.kh{break-after:avoid}
+  @page{size:A4;margin:14mm}
+}
 </style>
 </head>
 <body>
@@ -112,6 +135,7 @@ textarea.fi{min-height:78px;resize:vertical}
 <nav id="alt">
   <button id="nKmp" onclick="git('kmpListe',{},true,true)"><b>&#9881;&#xFE0E;</b>EKİPMAN</button>
   <button id="nMot" onclick="git('uniteListe',{},true,true)"><b>&#9889;&#xFE0E;</b>MOTOR</button>
+  <button id="nRap" onclick="git('rapor',{},true,true)"><b>&#9636;&#xFE0E;</b>RAPOR</button>
 </nav>
 <div id="perde" onclick="if(event.target===this)modalKapat()"><div id="modal"></div></div>
 <div id="tost"></div>
@@ -510,11 +534,12 @@ function ciz(st){
   modalKapat();
   GORUNUM=st; CEVRIMDISI=false;
   if(!token() && st.v!=='giris' && st.v!=='ayar'){ st={v:'giris',p:{}}; GORUNUM=st; }
-  var kokler={ giris:1, kmpListe:1, uniteListe:1 };
-  $('geri').style.display = kokler[st.v] ? 'none' : 'inline-block';
+  var kokler={ giris:1, kmpListe:1, uniteListe:1, rapor:1 };
+  $('geri').style.display = kokler[st.v] && !(st.p&&st.p.sec) ? 'none' : 'inline-block';
   $('alt').style.display = st.v==='giris' ? 'none' : 'grid';
   $('nKmp').className = /^kmp/.test(st.v) ? 'aktif' : '';
   $('nMot').className = /^(unite|tag)/.test(st.v) ? 'aktif' : '';
+  $('nRap').className = st.v==='rapor' ? 'aktif' : '';
   var f=GORUNUMLER[st.v]||GORUNUMLER.kmpListe;
   $('icerik').innerHTML='<div class="bos">Yükleniyor…</div>';
   try{ f(st.p); }catch(e){ console.error(e); $('icerik').innerHTML='<div class="kart">Hata: '+esc(e.message)+'</div>'; }
@@ -1073,12 +1098,14 @@ GORUNUMLER.tagListe=function(p){
   baslik(p.ad||'Tagler');
   Promise.all([
     tumu('tagler','unite='+q(p.id),'sira,ad','id,ad,kw'),
-    tumu('motor_bakim','unite_ad='+q(p.ad||''),'-tarih,-created','tag,tag_ad,tarih,tur').catch(function(e){ if(e.status===404){ KURULUM_TAMAM=false; return []; } throw e; })
+    tumu('motor_bakim','unite_ad='+q(p.ad||''),'-tarih,-created','id,tag,tag_ad,tarih,tur,aciklama').catch(function(e){ if(e.status===404){ KURULUM_TAMAM=false; return []; } throw e; })
   ]).then(function(r){
     if(GORUNUM.v!=='tagListe'||GORUNUM.p.id!==p.id) return;
     var son={}, sonYag={};
     r[1].forEach(function(b){ var k=b.tag_ad; if(!son[k]) son[k]=b; if(b.tur==='Yağlama' && !sonYag[k]) sonYag[k]=b; });
     var h=kurulumUyarisi()+'<input class="fi ara" id="tagAra" placeholder="Tag ara…" oninput="tagSuz(this.value)">';
+    TOPLU={ unite:p.ad||'', tagler:r[0], kayitlar:r[1] };
+    if(r[0].length) h+='<button class="btn btn-g btn-t" style="margin-bottom:10px"'+(KURULUM_TAMAM===false?' disabled':'')+' onclick="topluForm()">+ Toplu kayıt (tag\'lerin hepsine)</button>';
     if(!r[0].length) h+='<div class="kart bos">Bu ünitede tag yok.</div>';
     h+='<div id="tagKutu">'+r[0].map(function(t){
       var s=son[t.ad], y=sonYag[t.ad];
@@ -1091,6 +1118,86 @@ GORUNUMLER.tagListe=function(p){
 };
 function tagSuz(s){ s=s.trim().toLocaleLowerCase('tr-TR'); Array.prototype.forEach.call(document.querySelectorAll('.tag-oge'),function(e){ e.style.display=!s||e.dataset.ad.indexOf(s)>=0?'':'none'; }); }
 
+// ─── Toplu kayit: bir kez yazilir, secilen tag'lerin hepsine motor_bakim kaydi olarak islenir ───
+// Ayni toplu kaydin satirlari ortak kimlik onekiyle bulunur: 'tp' + 8 rastgele + 5 sira no (NAS'ta yeni alan gerekmez)
+var TOPLU=null; // { unite, tagler, kayitlar }
+function topluOnek(id){ return /^tp[a-z0-9]{8}0[0-9a-z]{4}$/.test(id||'') ? id.slice(0,10) : ''; }
+function topluGruplar(){
+  var g={}, l=[];
+  TOPLU.kayitlar.forEach(function(k){ var o=topluOnek(k.id); if(!o) return; if(!g[o]){ g[o]={ onek:o, k:k, ids:[] }; l.push(g[o]); } g[o].ids.push(k.id); });
+  return l.filter(function(x){ return x.ids.length>1; });
+}
+function topluForm(){
+  // Motor degisimi toplu girilmez: Termal Takip'te butun tag'lerin ΔT referansini sifirlardi
+  var turler=MOTOR_TURLERI.filter(function(x){ return x!=='Motor değişimi'; }), g=topluGruplar().slice(0,5);
+  modalAc('<div class="mb">Toplu kayıt · '+esc(TOPLU.unite)+'</div>'+
+    '<p class="ipucu" style="margin-bottom:10px">Yazdığın kayıt seçili tag\'lerin hepsinin geçmişine işlenir. Kimseye mesaj gitmez; motor kartının QR\'ını okutan görür.</p>'+
+    '<div class="fg"><label class="fl">Mesaj / yapılan iş</label><textarea class="fi" id="fAcik" maxlength="3000" placeholder="örn. Ünite duruşunda tüm motorların genel temizliği yapıldı"></textarea></div>'+
+    '<div class="iki">'+girdi('fTarih','Tarih',gunInput(new Date()),'date')+'<div class="fg"><label class="fl">Tür</label>'+secim('fTur',turler,'Diğer')+'</div></div>'+
+    '<div class="iki">'+girdi('fYapan','Yapan / firma','')+girdi('fSonraki','Sonraki planlı iş (opsiyonel)','','date')+'</div>'+
+    '<div class="fg"><label class="fl">Tag\'ler (<span id="topluSay"></span>)</label><div class="tag-sec" onchange="topluSay()">'+
+      '<label><input type="checkbox" id="topluHepsi" checked onchange="topluHepsi(this.checked)"><b>Hepsi</b></label>'+
+      TOPLU.tagler.map(function(t){ return '<label><input type="checkbox" class="topluTag" value="'+t.id+'" checked>'+esc(t.ad)+'</label>'; }).join('')+'</div></div>'+
+    kaydetBtn('topluKaydet()')+
+    (g.length?'<div class="kh" style="margin-top:20px">Son toplu kayıtlar</div>'+g.map(function(x){
+      return '<div class="kayit"><div class="ust"><span class="tarih">'+esc(tarihYaz(x.k.tarih))+'</span><span class="rozet">'+esc(x.k.tur)+'</span><span class="rozet">'+x.ids.length+' tag</span></div>'+
+        (x.k.aciklama?'<div class="metin">'+esc(x.k.aciklama)+'</div>':'')+'<div class="islem"><button class="btn btn-d btn-k" onclick="topluGeriAlOnay(\''+x.onek+'\')">Geri al</button></div></div>'; }).join(''):''));
+  topluSay();
+}
+function topluSecili(){ return Array.prototype.slice.call(document.querySelectorAll('.topluTag:checked')).map(function(c){ return c.value; }); }
+function topluHepsi(v){ Array.prototype.forEach.call(document.querySelectorAll('.topluTag'),function(c){ c.checked=v; }); topluSay(); }
+function topluSay(){ var n=topluSecili().length; $('topluSay').textContent=n+' / '+TOPLU.tagler.length+' seçili'; $('topluHepsi').checked=n===TOPLU.tagler.length; }
+function topluKaydet(){
+  var tarih=gunPb(deger('fTarih')), metin=deger('fAcik'), sec=topluSecili();
+  if(!metin){ tost('Mesajı yazın','hata'); return; }
+  if(!tarih){ tost('Tarih girin','hata'); return; }
+  if(!sec.length){ tost('En az bir tag seçin','hata'); return; }
+  var tur=deger('fTur'), yapan=deger('fYapan'), sonraki=gunPb(deger('fSonraki')), onek='tp'+yeniId().slice(0,8), unite=TOPLU.unite;
+  var isler=TOPLU.tagler.filter(function(t){ return sec.indexOf(t.id)>=0; }).map(function(t,i){
+    return { coll:'motor_bakim', id:'', dosyalar:[], silinecek:[], dosyaAlan:'dosyalar', ozet:t.ad+' · toplu kayıt', zaman:Date.now(),
+      alanlar:{ id:onek+('0000'+i.toString(36)).slice(-5), tag:t.id, unite_ad:unite, tag_ad:t.ad, tarih:tarih, tur:tur, yapan:yapan, miktar_gr:'', aciklama:metin, sonraki_tarih:sonraki } };
+  });
+  var giden=0, bekleyen=0, kuyruga=false, oturum=null;
+  kaydediliyor(true);
+  (bekleyenVarMi().then(function(v){ return v ? kuyrukGonder().then(bekleyenVarMi) : false; })).then(function(v){
+    kuyruga=v;
+    return isler.reduce(function(z,is){ return z.then(function(){
+      function sakla(){ return kuyrugaEkle(is).then(function(){ bekleyen++; }); }
+      if(kuyruga) return sakla();
+      return gonder(is).then(function(){ giden++; var b=$('kaydetBtn'); if(b) b.textContent=giden+' / '+isler.length; }, function(e){
+        // Hic kayit gitmeden sunucu reddettiyse formda goster; yarida kaldiysa kalanlar telefonda beklesin (eksik ya da cift kayit olmasin)
+        if(e.status!==0 && !giden) throw e;
+        if(e.status===401||e.status===403) oturum=e;
+        kuyruga=true; return sakla();
+      });
+    }); }, Promise.resolve());
+  }).then(function(){
+    modalKapat();
+    if(oturum){ hataGoster(oturum); return; }
+    tost(bekleyen?giden+' tag\'e işlendi, '+bekleyen+' tanesi telefonda bekliyor (bağlantı gelince gönderilir)':giden+' tag\'e işlendi', bekleyen?'uyar':'iyi');
+    ciz(GORUNUM);
+  }).catch(function(e){ kaydediliyor(false); hataGoster(e); });
+}
+function topluGeriAlOnay(onek){
+  var x=topluGruplar().filter(function(g){ return g.onek===onek; })[0]; if(!x) return;
+  silOnay(tarihYaz(x.k.tarih)+' tarihli toplu kayıt '+x.ids.length+' tag\'den silinecek.', 'topluGeriAl(\''+onek+'\')');
+}
+function topluGeriAl(onek){
+  var x=topluGruplar().filter(function(g){ return g.onek===onek; })[0], n=0; if(!x) return;
+  modalAc('<div class="bos">Geri alınıyor…</div>');
+  x.ids.reduce(function(z,id){ return z.then(function(){
+    return api('DELETE','/api/collections/motor_bakim/records/'+id).catch(function(e){ if(e.status!==404) throw e; }).then(function(){ n++; });
+  }); }, Promise.resolve()).then(function(){ tost(n+' tag\'den silindi','iyi'); ciz(GORUNUM); })
+  .catch(function(e){ if(e.status===401||e.status===403){ hataGoster(e); return; } ciz(GORUNUM); tost(n+' / '+x.ids.length+' silindi, kalanlar için tekrar Geri al\'a bas','hata'); });
+}
+// Planli isler: her is turunun SON kaydindaki tarih gecerlidir (is yapilip yeni tarih girilmediyse eski plan duser). En yakini basta.
+function planliIsler(kayitlar){
+  var son={};
+  kayitlar.slice().sort(function(a,b){ return String(b.tarih).localeCompare(String(a.tarih)) || String(b.created||'').localeCompare(String(a.created||'')); })
+    .forEach(function(k){ if(!son[k.tur]) son[k.tur]=k; });
+  return Object.keys(son).map(function(t){ return son[t]; }).filter(function(k){ return k.sonraki_tarih; })
+    .sort(function(a,b){ return String(a.sonraki_tarih).localeCompare(String(b.sonraki_tarih)); });
+}
 var TAG=null; // { t, unite, kayitlar, sicaklik }
 GORUNUMLER.tagDetay=function(p){
   // QR'dan gelince unite adi bilinmez: tagla birlikte uniteyi de getir
@@ -1110,7 +1217,7 @@ GORUNUMLER.tagDetay=function(p){
     var bilgi=[['Ünite',p.unite],
       ['Son sıcaklık',d.sicaklik?sayiYaz(d.sicaklik.sicaklik)+' °C'+(dolu(d.sicaklik.ortam)?' (ortam '+sayiYaz(d.sicaklik.ortam)+')':'')+' · '+tarihYaz(d.sicaklik.olcum_tarihi):'']].filter(function(x){ return x[1]; });
     var sonYag=d.kayitlar.filter(function(k){ return k.tur==='Yağlama'; })[0];
-    var sonraki=d.kayitlar.filter(function(k){ return k.sonraki_tarih; }).map(function(k){ return k.sonraki_tarih; }).sort().reverse()[0];
+    var sonraki=(planliIsler(d.kayitlar)[0]||{}).sonraki_tarih;
     // Termal Takip'teki motor degisimleri: Bakim Takip'te ayni gun kaydi olmayanlar gecmise eklenir (salt okunur)
     var mdGun={}; d.kayitlar.forEach(function(k){ if(k.tur==='Motor değişimi') mdGun[gunInput(k.tarih)]=1; });
     var termalMd=(d.termalMd||[]).filter(function(e){ var g=gunInput(e.tarih); if(mdGun[g]) return false; mdGun[g]=1; return true; })
@@ -1162,6 +1269,105 @@ function motorKaydet(id){
   kayitYaz('motor_bakim', id, alan, 'fDosya', silinecekDosyalar(), TAG.t.ad+' · '+tur.toLocaleLowerCase('tr-TR'))
   .then(function(r){ kayitSonucu(r); ciz(GORUNUM); })
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
+}
+
+// ═══════════════ RAPOR (sadece istenince hazirlanir) ═══════════════
+var RAPOR_BOLUM=[['bakim','Yaklaşan ve geçen bakımlar'],['motor','Ünite bazlı motor sayısı'],['motorAd','Motorların listesi (tek tek)'],['olcum','Ekipmanların son ölçümleri'],['ariza','Açık arızalar (varsa)']];
+GORUNUMLER.rapor=function(p){
+  baslik('Rapor');
+  if(p.sec){ raporHazirla(p); return; }
+  yaz('<div class="kart rap-sec"><div class="kh">Raporda ne olsun?</div>'+RAPOR_BOLUM.map(function(b){
+      return '<label><input type="checkbox" class="rapSec" value="'+b[0]+'"'+(b[0]==='motorAd'?'':' checked')+'>'+esc(b[1])+'</label>'; }).join('')+
+    '<div class="fg" style="margin-top:10px"><label class="fl" for="rapGun">Yaklaşan bakım aralığı</label><select class="fi" id="rapGun">'+[14,30,60,90].map(function(g){ return '<option value="'+g+'"'+(g===30?' selected':'')+'>Önümüzdeki '+g+' gün</option>'; }).join('')+'</select></div>'+
+    '<button class="btn btn-p btn-t" onclick="raporAl()">Raporu hazırla</button></div>'+
+    '<p class="ipucu" style="text-align:center">Motor sıcaklık raporları Termal Takip\'teki Rapor sayfasında.</p>');
+};
+function raporAl(){
+  var sec=Array.prototype.map.call(document.querySelectorAll('.rapSec:checked'),function(c){ return c.value; });
+  if(!sec.length){ tost('En az bir bölüm seçin','hata'); return; }
+  git('rapor',{ sec:sec, gun:+deger('rapGun') });
+}
+// Son sayac + iki olcum arasindaki ortalama calismadan bakima kalan gunu tahmin eder
+function kalanBakim(k, son, olc){
+  var hedef=son?(dolu(son.sonraki_bakim_saat)?son.sonraki_bakim_saat:(dolu(son.calisma_saati)&&dolu(k.bakim_periyodu_saat)?son.calisma_saati+k.bakim_periyodu_saat:0)):0;
+  var l=(olc||[]).filter(function(o){ return dolu(o.calisma_saati); }), r={ hedef:hedef, sayac:l[0]?l[0].calisma_saati:0, saat:null, gun:null };
+  if(!hedef||!l[0]) return r;
+  r.saat=hedef-l[0].calisma_saati;
+  var ilk=l[l.length-1], gun=(pbOku(l[0].olcum_tarihi)-pbOku(ilk.olcum_tarihi))/86400000, fark=l[0].calisma_saati-ilk.calisma_saati;
+  if(r.saat>0 && gun>=1 && fark>0){ var gunluk=Math.min(24, fark/gun), gecen=(Date.now()-pbOku(l[0].olcum_tarihi))/86400000; r.gun=Math.round(r.saat/gunluk-gecen); }
+  return r;
+}
+function raporHazirla(p){
+  var v=function(x){ return p.sec.indexOf(x)>=0; }, bosOl=function(e){ if(e.status===404) return []; throw e; };
+  var ek=v('bakim')||v('olcum')||v('ariza'), mo=v('bakim')||v('motor')||v('motorAd'), yok=Promise.resolve([]);
+  Promise.all([
+    ek?tumu('kompresorler','','kod'):yok, v('bakim')?tumu('bakim_kayitlari','','-tarih,-created'):yok,
+    (v('bakim')||v('olcum'))?tumu('kompresor_olcumleri','','-olcum_tarihi').catch(bosOl):yok, (v('bakim')||v('olcum'))?tumu('chiller_olcumleri','','-olcum_tarihi').catch(bosOl):yok,
+    v('ariza')?tumu('kompresor_notlari',"durum='Açık'",'-tarih').catch(bosOl):yok,
+    mo?tumu('uniteler','','sira,ad'):yok, mo?tumu('tagler','','sira,ad','id,ad,unite,kw'):yok, v('bakim')||v('motorAd')?tumu('motor_bakim','','-tarih,-created','id,tag,unite_ad,tag_ad,tarih,tur,sonraki_tarih,created').catch(bosOl):yok
+  ]).then(function(r){
+    if(GORUNUM.v!=='rapor'||GORUNUM.p!==p) return;
+    var kmp=r[0], sonB={}, olc={}, adi={}, h='';
+    kmp.forEach(function(k){ adi[k.id]=k; });
+    r[1].forEach(function(b){ if(!sonB[b.kompresor]) sonB[b.kompresor]=b; });
+    r[2].concat(r[3].map(chillerHesapla)).forEach(function(o){ (olc[o.kompresor]=olc[o.kompresor]||[]).push(o); });
+    var kad=function(k){ return k ? esc(k.kod)+(k.ad?' <span style="color:var(--mid)">· '+esc(k.ad)+'</span>':'') : '—'; };
+    var tablo=function(bas, sat){ return '<table class="rap-tablo"><thead><tr>'+bas.map(function(b){ return '<th'+(b[1]?' class="sag"':'')+'>'+b[0]+'</th>'; }).join('')+'</tr></thead><tbody>'+sat.join('')+'</tbody></table>'; };
+    var bolum=function(ad, ic){ return '<div class="kart"><div class="kh">'+ad+'</div>'+ic+'</div>'; };
+    // tag -> bakim kayitlari (eski kayitlarda tag bagi bos olabilir: unite+tag adiyla esle)
+    var uAd={}; r[5].forEach(function(u){ uAd[u.id]=u.ad; });
+    var kayit={}, isim={}; r[6].forEach(function(t){ kayit[t.id]=[]; isim[(uAd[t.unite]||'')+'\n'+t.ad]=t.id; });
+    r[7].forEach(function(b){ var id=b.tag||isim[(b.unite_ad||'')+'\n'+b.tag_ad]; if(kayit[id]) kayit[id].push(b); });
+
+    if(v('ariza') && r[4].length) h+=bolum('Açık arızalar ('+r[4].length+')', tablo([['Tarih'],['Ekipman'],['Tür'],['Açıklama']], r[4].map(function(n){
+      return '<tr><td>'+esc(tarihYaz(n.tarih))+'</td><td>'+kad(adi[n.kompresor])+'</td><td>'+esc(n.tur)+'</td><td>'+esc(n.aciklama)+'</td></tr>'; })));
+
+    if(v('bakim')){
+      var l=[], eksik=[], plansiz=0;
+      kmp.forEach(function(k){
+        var son=sonB[k.id], kb=kalanBakim(k,son,olc[k.id]), tg=son&&son.sonraki_bakim_tarih?gunFark(son.sonraki_bakim_tarih):null;
+        if(!son){ eksik.push([k,'bakım kaydı yok']); return; }
+        if(tg===null && kb.saat===null){ eksik.push([k, kb.hedef?'sayaç (ölçüm) girilmemiş':'sonraki bakım girilmemiş']); return; }
+        var gec=(tg!==null&&tg<0)||(kb.saat!==null&&kb.saat<0);
+        var yak=(tg!==null&&tg<=p.gun)||(kb.saat!==null&&(kb.saat<=200||(kb.gun!==null&&kb.gun<=p.gun)));
+        if(!gec&&!yak) return;
+        var ne=[], sira=Math.min(tg===null?9999:tg, kb.saat===null?9999:kb.saat<0?-1:kb.gun===null?p.gun:Math.max(0,kb.gun));
+        if(tg!==null) ne.push(tarihYaz(son.sonraki_bakim_tarih)+(tg<0?' ('+(-tg)+' gün geçti)':' ('+tg+' gün)'));
+        if(kb.saat!==null) ne.push(kb.saat<0?sayiYaz(-kb.saat,0)+' saat geçti':sayiYaz(kb.saat,0)+' saat kaldı'+(kb.gun!==null?' (tahmini '+Math.max(0,kb.gun)+' gün)':''));
+        l.push({ s:gec?Math.min(sira,-1):sira, gec:gec, ad:kad(k), is:'Bakım', ne:ne.join(' · ') });
+      });
+      r[6].forEach(function(t){
+        var pl=planliIsler(kayit[t.id]); if(!pl.length) plansiz++;
+        pl.forEach(function(b){ var g=gunFark(b.sonraki_tarih); if(g>p.gun) return;
+          l.push({ s:g, gec:g<0, ad:esc((uAd[t.unite]||'')+' / '+t.ad), is:b.tur, ne:tarihYaz(b.sonraki_tarih)+(g<0?' ('+(-g)+' gün geçti)':' ('+g+' gün)') }); });
+      });
+      l.sort(function(a,b){ return a.s-b.s; });
+      h+=bolum('Yaklaşan ve geçen bakımlar · '+p.gun+' gün', (l.length?tablo([['Durum'],['Ekipman / motor'],['İş'],['Ne zaman']], l.map(function(x){
+        return '<tr><td class="'+(x.gec?'rap-gec':'rap-yak')+'">'+(x.gec?'Geçti':'Yaklaşıyor')+'</td><td>'+x.ad+'</td><td>'+esc(x.is)+'</td><td>'+esc(x.ne)+'</td></tr>'; })):'<div class="bos">Bu aralıkta bakım yok.</div>')+
+        (eksik.length?'<div class="ipucu" style="margin-top:8px"><b>Hesaplanamayan ekipmanlar:</b> '+eksik.map(function(x){ return esc(x[0].kod)+' ('+x[1]+')'; }).join(', ')+'</div>':'')+
+        (plansiz?'<div class="ipucu">'+plansiz+' motorda planlı iş tarihi girilmemiş.</div>':''));
+    }
+    if(v('olcum')){
+      var sat=kmp.filter(function(k){ return olc[k.id]; }).map(function(k){
+        var o=olc[k.id][0], d;
+        if(chillerMi(k)) d=[dolu(o.ch_giris)||dolu(o.ch_cikis)?'Su '+(sayiYaz(o.ch_giris)||'—')+' → '+(sayiYaz(o.ch_cikis)||'—')+' °C':'', dolu(o.ch_set)?'Set '+sayiYaz(o.ch_set)+' °C':'', dolu(o.ch_debi)?sayiYaz(o.ch_debi)+' m³/h':'', dolu(o.ch_kw)?'≈ '+sayiYaz(o.ch_kw,0)+' kW':'']
+          .concat([1,2].map(function(n){ return o['d'+n+'_durum']==='Duruyor'?'Devre '+n+' duruyor':dolu(o['d'+n+'_kond_app'])?'Devre '+n+' kond. approach '+sayiYaz(o['d'+n+'_kond_app'])+' °C':''; }));
+        else d=OLCUM_ALANLARI.map(function(a){ return dolu(o[a.k])?a.kisa+' '+sayiYaz(o[a.k],a.tam?0:1)+(a.kisa.toLowerCase()===a.birim?'':' '+a.birim):''; });
+        return '<tr><td>'+kad(k)+'</td><td>'+esc(tarihYaz(o.olcum_tarihi))+'</td><td>'+esc(d.filter(Boolean).join(' · '))+'</td></tr>'; });
+      h+=bolum('Ekipmanların son ölçümleri', sat.length?tablo([['Ekipman'],['Tarih'],['Değerler']],sat):'<div class="bos">Ölçüm kaydı yok.</div>');
+    }
+    var gr=r[5].map(function(u){ return { ad:u.ad, t:r[6].filter(function(t){ return t.unite===u.id; }) }; });
+    var top=gr.reduce(function(n,g){ return n+g.t.length; },0);
+    if(v('motor')) h+=bolum('Ünite bazlı motor sayısı', tablo([['Ünite'],['Motor',1]], gr.map(function(g){ return '<tr><td>'+esc(g.ad)+'</td><td class="sag">'+g.t.length+'</td></tr>'; })
+      .concat('<tr class="top"><td>Toplam ('+gr.length+' ünite)</td><td class="sag">'+top+'</td></tr>')));
+    if(v('motorAd')) gr.filter(function(g){ return g.t.length; }).forEach(function(g){
+      h+=bolum(esc(g.ad)+' · '+g.t.length+' motor', tablo([['#'],['Tag'],['kW',1],['Son iş']], g.t.map(function(t,i){ var s=kayit[t.id][0];
+        return '<tr><td>'+(i+1)+'</td><td>'+esc(t.ad)+'</td><td class="sag">'+(dolu(t.kw)?sayiYaz(t.kw):'—')+'</td><td>'+(s?esc(tarihYaz(s.tarih)+' '+s.tur):'—')+'</td></tr>'; }))); });
+    var bugun=new Date();
+    document.title='Bakım Raporu '+gunInput(bugun);
+    yaz('<div class="yazdirma" style="margin-bottom:10px"><button class="btn btn-p btn-t" onclick="window.print()">PDF al / yazdır</button><p class="ipucu" style="text-align:center">Açılan ekranda yazıcı olarak <b>PDF olarak kaydet</b>\'i seç.</p></div>'+
+      '<div class="rap-bas"><b>Bakım Raporu</b><div>'+esc(tarihYaz(pbYaz(bugun)))+'</div></div>'+(h||'<div class="kart bos">'+(v('ariza')?'Açık arıza yok.':'Gösterilecek kayıt yok.')+'</div>'));
+  }).catch(function(e){ hataGoster(e); if(token()) yaz('<div class="kart bos">Rapor hazırlanamadı.<br>'+esc(e.message)+'</div>'); });
 }
 
 // ═══════════════ BASLAT ═══════════════
