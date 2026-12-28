@@ -735,7 +735,7 @@ function qualityCheck(raw){
 <script>
 // ═══════════════ TİTREŞİM (WS300) — Bakım Takip / Termal Takip ile aynı NAS ve tag listesi ═══════════════
 "use strict";
-var APP_SURUM = '2026-12-28.1';
+var APP_SURUM = '2026-12-28.2';
 var PB_VARSAYILAN = 'https://kestirim-bakim.crane-tarpon.ts.net';
 var BAKIM_URL = 'bakim.html';
 var AUTH = '@request.auth.id != ""';
@@ -795,7 +795,8 @@ function api(method, path, body, ozelToken){
       if(!r.ok){
         var m=(j&&j.message)||('HTTP '+r.status);
         if(j&&j.data&&Object.keys(j.data).length) m+=' — '+Object.keys(j.data).map(function(k){ return k+': '+((j.data[k]&&j.data[k].message)||''); }).join(', ');
-        var e=new Error(m); e.status=r.status; throw e;
+        var yol=path.split('?')[0].replace('/api/collections/','').replace('/records',''), sorgu=(path.split('?')[1]||'').match(/filter=([^&]*)/);
+        var e=new Error(m+' ['+method+' '+yol+(sorgu?' · filtre: '+decodeURIComponent(sorgu[1]):'')+']'); e.status=r.status; throw e;
       }
       return j;
     });
@@ -816,7 +817,7 @@ function hataGoster(e){
   tost(e.message,'hata');
 }
 function kurulumUyarisi(){
-  return KURULUM_TAMAM===false ? '<div class="uyari">&#9888; Titreşim tablosu NAS\'ta henüz açılmamış. Bir kez <b>Ayarlar → Kurulum</b> bölümünden admin hesabıyla kurulum yapın.</div>' : '';
+  return KURULUM_TAMAM===false ? '<div class="uyari">&#9888; Titreşim tablosu NAS\'ta eksik ya da eski yapıda. Bir kez <b>Ayarlar → Kurulum</b> bölümünden admin hesabıyla kurulum yapın.</div>' : '';
 }
 
 // ═══════════════ BEKLEYEN ÖLÇÜMLER (internet yokken telefonda tutulur) ═══════════════
@@ -933,12 +934,10 @@ function kurulumYap(){
       : Promise.resolve(yazLog('✓ tagler alanları zaten var'));
     return p.then(function(){ return getir(KOLEKSIYON); }).then(function(c){
       var qr=var_.qr_token ? AUTH+' || (tag.qr_token != "" && tag.qr_token = @request.headers.x_qr_token)' : AUTH;
-      if(c){ yazLog('✓ '+KOLEKSIYON+' zaten var'); return; }
-      return a('POST','/api/collections',{ name:KOLEKSIYON, type:'base', listRule:qr, viewRule:qr, createRule:AUTH, updateRule:AUTH, deleteRule:AUTH,
-        fields:[{ name:'tag', type:'relation', required:false, collectionId:tag.id, cascadeDelete:false, maxSelect:1 },
+      var alanlar=[{ name:'tag', type:'relation', required:false, collectionId:tag.id, cascadeDelete:false, maxSelect:1 },
           { name:'unite_ad', type:'text', max:100 },{ name:'tag_ad', type:'text', max:100 },
-          { name:'nokta', type:'select', required:true, maxSelect:1, values:['Ön','Arka'] },
-          { name:'tarih', type:'date', required:true },
+          { name:'nokta', type:'select', required:false, maxSelect:1, values:['Ön','Arka'] },
+          { name:'tarih', type:'date', required:false },
           { name:'devir', type:'number', min:0 },{ name:'kutup', type:'number', min:0 },{ name:'surucu_hz', type:'number', min:0 },
           { name:'temel', type:'text', max:20 },{ name:'rulman', type:'text', max:40 },{ name:'eksenel', type:'text', max:2 },
           { name:'fs', type:'number', min:0 },{ name:'olcek', type:'number', min:0 },{ name:'sensor_ayar', type:'text', max:300 },
@@ -946,8 +945,21 @@ function kurulumYap(){
           { name:'sonuc', type:'json', maxSize:200000 },
           { name:'karar', type:'select', maxSelect:1, values:KARAR_SIRA },{ name:'v_max', type:'number' },
           { name:'aciklama', type:'text', max:2000 },
-          { name:'created', type:'autodate', onCreate:true, onUpdate:false },{ name:'updated', type:'autodate', onCreate:true, onUpdate:true }],
-        indexes:['CREATE INDEX idx_titresim_tag ON '+KOLEKSIYON+' (tag, tarih)','CREATE INDEX idx_titresim_ad ON '+KOLEKSIYON+' (unite_ad, tag_ad)'] })
+          { name:'created', type:'autodate', onCreate:true, onUpdate:false },{ name:'updated', type:'autodate', onCreate:true, onUpdate:true }];
+      if(c){
+        // Kasımda ortak şemayla açılmış eski bir tablo olabilir: eksik alanları ekle, var olanlara dokunma
+        var mevcut={}; (c.fields||[]).forEach(function(f){ mevcut[f.name]=f; });
+        var eksik=alanlar.filter(function(f){ return !mevcut[f.name]; });
+        var cakisan=alanlar.filter(function(f){ return mevcut[f.name] && mevcut[f.name].type!==f.type; });
+        yazLog('✓ '+KOLEKSIYON+' zaten var ('+(c.fields||[]).length+' alan)');
+        if(cakisan.length) yazLog('! Türü farklı alanlar: '+cakisan.map(function(f){ return f.name+' ('+mevcut[f.name].type+' ≠ '+f.type+')'; }).join(', ')+' — bunlar elle düzeltilmeli');
+        if(!eksik.length){ yazLog('✓ Tüm alanlar mevcut'); return; }
+        return a('PATCH','/api/collections/'+c.id,{ fields:(c.fields||[]).concat(eksik), listRule:c.listRule==null?qr:c.listRule, viewRule:c.viewRule==null?qr:c.viewRule,
+          createRule:c.createRule==null?AUTH:c.createRule, updateRule:c.updateRule==null?AUTH:c.updateRule, deleteRule:c.deleteRule==null?AUTH:c.deleteRule })
+          .then(function(){ yazLog('+ '+KOLEKSIYON+': '+eksik.length+' alan eklendi ('+eksik.map(function(f){ return f.name; }).join(', ')+')'); });
+      }
+      return a('POST','/api/collections',{ name:KOLEKSIYON, type:'base', listRule:qr, viewRule:qr, createRule:AUTH, updateRule:AUTH, deleteRule:AUTH,
+        fields:alanlar, indexes:['CREATE INDEX idx_titresim_tag ON '+KOLEKSIYON+' (tag, tarih)','CREATE INDEX idx_titresim_ad ON '+KOLEKSIYON+' (unite_ad, tag_ad)'] })
         .then(function(){ yazLog('+ '+KOLEKSIYON+' açıldı'); });
     });
   }).then(function(){ KURULUM_TAMAM=true; yazLog('\nKurulum tamam.'); tost('Kurulum tamam','iyi'); })
@@ -959,6 +971,7 @@ function kurulumYap(){
 GORUNUMLER.uniteListe=function(){
   baslik('Titreşim');
   Promise.all([tumu('uniteler','','sira,ad'), tumu('tagler','','','id,unite')]).then(function(r){
+    if(GORUNUM.v!=='uniteListe') return; // bu arada başka ekrana geçildiyse üstüne yazma
     var say={}; r[1].forEach(function(t){ say[t.unite]=(say[t.unite]||0)+1; });
     var h='';
     if(!r[0].length) h+='<div class="kart bos">Ünite yok. Üniteler ve tagler Termal Takip\'ten yönetilir.</div>';
@@ -966,7 +979,7 @@ GORUNUMLER.uniteListe=function(){
       h+='<div class="liste-oge" onclick="git(\'tagListe\',{id:\''+u.id+'\',ad:'+js(u.ad)+'})"><div class="ana"><div class="ad">'+esc(u.ad)+'</div><div class="acik">'+(say[u.id]||0)+' motor</div></div><div class="ok-sag">&#8250;</div></div>';
     });
     yaz(h);
-  }).catch(function(e){ hataGoster(e); yaz('<div class="kart bos">Üniteler alınamadı.<br>'+esc(e.message)+'</div>'); });
+  }).catch(function(e){ if(GORUNUM.v!=='uniteListe') return; hataGoster(e); yaz('<div class="kart bos">Üniteler alınamadı.<br>'+esc(e.message)+'</div>'); });
 };
 function sonOlcumler(liste){ // tag adı → { nokta → son kayıt }
   var s={}; liste.forEach(function(o){ var k=o.tag||o.tag_ad; s[k]=s[k]||{}; if(!s[k][o.nokta]) s[k][o.nokta]=o; }); return s;
@@ -976,7 +989,7 @@ GORUNUMLER.tagListe=function(p){
   baslik(p.ad||'Motorlar');
   Promise.all([
     tumu('tagler','unite='+q(p.id),'sira,ad','id,ad,kw'),
-    tumu(KOLEKSIYON,'unite_ad='+q(p.ad||''),'-tarih','id,tag,tag_ad,nokta,tarih,karar,v_max').catch(function(e){ if(koleksiyonYok(e)) return []; throw e; })
+    tumu(KOLEKSIYON,'unite_ad='+q(p.ad||''),'-tarih','id,tag,tag_ad,nokta,tarih,karar,v_max').catch(function(e){ if(!koleksiyonYok(e)){ KURULUM_TAMAM=false; tost(e.message,'hata'); } return []; })
   ]).then(function(r){
     if(GORUNUM.v!=='tagListe'||GORUNUM.p.id!==p.id) return;
     var son=sonOlcumler(r[1]);
@@ -1010,7 +1023,7 @@ GORUNUMLER.tagDetay=function(p){
   api('GET','/api/collections/tagler/records/'+p.id+'?expand=unite').then(function(t){
     if(!p.unite) p.unite=(t.expand&&t.expand.unite&&t.expand.unite.ad)||'';
     return Promise.all([
-      tumu(KOLEKSIYON,'tag='+q(t.id),'-tarih','id,nokta,tarih,karar,v_max,sonuc,devir').catch(function(e){ if(koleksiyonYok(e)) return []; throw e; }),
+      tumu(KOLEKSIYON,'tag='+q(t.id),'-tarih','id,nokta,tarih,karar,v_max,sonuc,devir').catch(function(e){ if(!koleksiyonYok(e)){ KURULUM_TAMAM=false; tost(e.message,'hata'); } return []; }),
       api('GET','/api/collections/sicaklik_olcumleri/records?perPage=2&skipTotal=1&sort=-olcum_tarihi&filter='+encodeURIComponent('tag='+q(t.id))).then(function(j){ return j.items||[]; }).catch(function(){ return []; }),
       api('GET','/api/collections/motor_bakim/records?perPage=1&skipTotal=1&sort=-tarih&filter='+encodeURIComponent('tag='+q(t.id)+' && tur="Yağlama"')).then(function(j){ return (j.items||[])[0]; }).catch(function(){ return null; })
     ]).then(function(r){ return { t:t, olcumler:r[0], sicaklik:r[1], yaglama:r[2] }; });
