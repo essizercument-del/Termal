@@ -147,6 +147,8 @@ textarea.fi{min-height:78px;resize:vertical}
 .spektrum{width:100%;height:220px;display:block;background:var(--bg);border:1px solid var(--border);border-radius:6px;touch-action:manipulation}
 .okuma{font-size:11.5px;color:var(--accent);min-height:18px;margin-top:5px}
 .rulman-bas{display:flex;justify-content:space-between;align-items:center;gap:10px}.buyuk-yazi{font:700 24px var(--head);color:var(--text)}
+.trend-sec{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
+.lejant{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--mid);margin-bottom:6px}.lejant span{display:flex;align-items:center;gap:5px}.lejant i{display:inline-block;width:18px;height:0}
 .sorunlu{border-color:rgba(255,138,61,.45)}.sorunlu .liste-oge{margin-bottom:6px}
 #bekBtn{display:none;background:rgba(255,184,0,.12);border:1px solid rgba(255,184,0,.5);color:var(--yellow);border-radius:4px;font:600 11px var(--mono);padding:5px 8px;cursor:pointer}
 #tost.uyar{border-color:var(--yellow);color:var(--yellow)}
@@ -735,7 +737,7 @@ function qualityCheck(raw){
 <script>
 // ═══════════════ TİTREŞİM (WS300) — Bakım Takip / Termal Takip ile aynı NAS ve tag listesi ═══════════════
 "use strict";
-var APP_SURUM = '2026-12-28.2';
+var APP_SURUM = '2026-12-28.3';
 var PB_VARSAYILAN = 'https://kestirim-bakim.crane-tarpon.ts.net';
 var BAKIM_URL = 'bakim.html';
 var AUTH = '@request.auth.id != ""';
@@ -1262,13 +1264,14 @@ function degisimSatiri(){
 function sonucCiz(p){
   var S=SONUC, r=S.r, sekme=p.sekme||'ozet';
   baslik(S.tag.ad+(S.test?'':' · '+S.nokta));
-  var h='<div class="sekmeler">'+[['ozet','Özet'],['grafik','Grafik'],['rulman','Rulman']].map(function(s){ return '<button class="'+(s[0]===sekme?'aktif':'')+'" onclick="pDegis(\'sekme\',\''+s[0]+'\')">'+s[1]+'</button>'; }).join('')+'</div>';
-  if(sekme==='ozet') h+=ozetSekme(); else if(sekme==='grafik') h+=grafikSekme(p); else h+=rulmanSekme(p);
+  var h='<div class="sekmeler">'+[['ozet','Özet'],['grafik','Grafik'],['rulman','Rulman']].concat(S.test?[]:[['trend','Trend']]).map(function(s){ return '<button class="'+(s[0]===sekme?'aktif':'')+'" onclick="pDegis(\'sekme\',\''+s[0]+'\')">'+s[1]+'</button>'; }).join('')+'</div>';
+  if(sekme==='ozet') h+=ozetSekme(); else if(sekme==='grafik') h+=grafikSekme(p); else if(sekme==='trend') h+=trendSekme(p); else h+=rulmanSekme(p);
   h+='<div class="ipucu" id="kayitDurum" style="text-align:center;margin-top:6px"></div>';
   if(S.rec && !S.test) h+='<button class="btn btn-d btn-t" style="margin-top:12px" onclick="silOnay(\'Bu ölçüm kaydı\',\'olcumSil()\')">Ölçümü sil</button>';
   yaz(h); kayitDurumYaz();
   if(sekme==='grafik') grafikleriCiz(p);
   if(sekme==='rulman') zarfCiz(p);
+  if(sekme==='trend') trendYukle(p);
 }
 function olcumSil(){
   api('DELETE','/api/collections/'+KOLEKSIYON+'/records/'+SONUC.rec.id).then(function(){ tost('Silindi','iyi'); modalKapat(); SONUC=null; history.back(); }).catch(hataGoster);
@@ -1367,13 +1370,117 @@ function rulmanSekme(p){
 }
 function zarfCiz(p){ var r=SONUC.r, a=r.axes[p.eks||'X']; if(!a||!r.bf) return; spektrumCiz($('cvZ'), $('okumaZ'), { sp:a.es, fMax:Math.min(500, Math.max(200, 3.3*r.bf.BPFI)), unit:'g', dec:4, mk:rulmanIsaretleri(r), f1:r.f1 }); }
 
+
+// ═══════════════ TREND (NAS'taki ölçüm özetlerinden; ham veri indirilmez) ═══════════════
+var TREND_SERI = [
+  ['hiz','Hız','mm/s',2,function(a){ return a.v; }],
+  ['h1','1×','mm/s',2,function(a){ return (a.h||[])[0]; }],
+  ['hf','YF g','g',3,function(a){ return a.hf; }],
+  ['crest','Crest','',1,function(a){ return a.crest; }],
+  ['kurt','Kurtosis','',1,function(a){ return a.kurt; }],
+  ['sic','Sıcaklık','°C',1,null]
+];
+var EKSEN_RENK = { X:['#00d4ff',[]], Y:['#ffb800',[6,4]], Z:['#c79bff',[2,3]] };
+function trendSekme(p){
+  var sec=p.tseri||'hiz';
+  return '<div class="secici kucuk trend-sec">'+TREND_SERI.map(function(x){ return '<button class="'+(x[0]===sec?'aktif':'')+'" onclick="pDegis(\'tseri\',\''+x[0]+'\')">'+x[1]+'</button>'; }).join('')+'</div>'+
+    '<div class="kart"><div class="kh-satir"><span class="kh" id="trBaslik">'+esc(SONUC.nokta)+' · trend</span><span class="ipucu" id="trSay" style="margin:0"></span></div>'+
+    '<div class="lejant" id="trLejant"></div><canvas id="cvT" class="spektrum" role="img" aria-label="Trend grafiği"></canvas>'+
+    '<div class="okuma" id="okumaT">Yükleniyor…</div><div id="trAc"></div></div><div class="kart tablo-kap" id="trTablo"></div>'+
+    '<p class="ipucu">Aynı motorun aynı noktasındaki ölçümler. Bir noktaya dokunarak o ölçümün değerlerini görün. Trend için ölçümlerin hep aynı yerden ve sensör aynı yönde takılarak alınması gerekir.</p>';
+}
+function trendYukle(p){
+  var S=SONUC, tagId=S.tag&&S.tag.id;
+  if(!tagId){ $('okumaT').textContent='Bu ölçüm bir motora bağlı değil.'; return; }
+  var hazir = S._trend ? Promise.resolve(S._trend) : Promise.all([
+    tumu(KOLEKSIYON,'tag='+q(tagId)+' && nokta='+q(S.nokta),'tarih','id,tarih,sonuc,v_max,karar').catch(function(e){ tost(e.message,'hata'); return []; }),
+    tumu('sicaklik_olcumleri','tag='+q(tagId),'olcum_tarihi','sicaklik,ortam,olcum_tarihi').catch(function(){ return []; })
+  ]).then(function(r){
+    var ol=r[0].filter(function(o){ return o.sonuc && o.sonuc.axes && pbOku(o.tarih); }).sort(function(a,b){ return pbOku(a.tarih)-pbOku(b.tarih); });
+    var sc=r[1].filter(function(o){ return pbOku(o.olcum_tarihi); }).sort(function(a,b){ return pbOku(a.olcum_tarihi)-pbOku(b.olcum_tarihi); });
+    if(!S.rec && S.oz && !ol.some(function(o){ return o.id==='_yeni'; })) ol.push({ id:'_yeni', tarih:pbYaz(new Date()), sonuc:S.oz, v_max:S.oz.v_max, karar:S.r.verdict });
+    S._trend={ olcum:ol, sic:sc }; return S._trend;
+  });
+  hazir.then(function(d){ if(GORUNUM.v==='sonuc' && (GORUNUM.p.sekme==='trend')) trendCiz(GORUNUM.p, d); });
+}
+function trendVerisi(sec, d){
+  var tanim=TREND_SERI.filter(function(x){ return x[0]===sec; })[0], seriler=[];
+  if(sec==='sic'){
+    var pts=d.sic.map(function(o){ return { t:pbOku(o.olcum_tarihi), v:o.sicaklik }; }).filter(function(x){ return x.t && x.v!=null; });
+    var dts=d.sic.filter(function(o){ return dolu(o.ortam); }).map(function(o){ return { t:pbOku(o.olcum_tarihi), v:o.sicaklik-o.ortam }; }).filter(function(x){ return x.t; });
+    seriler.push({ ad:'Sıcaklık °C', renk:'#ff8a3d', kesik:[], pts:pts });
+    if(dts.length) seriler.push({ ad:'ΔT K', renk:'#00e676', kesik:[6,4], pts:dts });
+  } else {
+    ['X','Y','Z'].forEach(function(a){
+      var pts=d.olcum.map(function(o){ var x=o.sonuc.axes[a]; return x ? { t:pbOku(o.tarih), v:tanim[4](x), id:o.id, k:o.karar } : null; }).filter(function(x){ return x && x.t && x.v!=null; });
+      if(pts.length) seriler.push({ ad:a+(a===EKSENEL?' eksenel':' radyal'), renk:EKSEN_RENK[a][0], kesik:EKSEN_RENK[a][1], pts:pts });
+    });
+  }
+  return { tanim:tanim, seriler:seriler };
+}
+function trendCiz(p, d){
+  var sec=p.tseri||'hiz', v=trendVerisi(sec, d), tanim=v.tanim, sr=v.seriler, cv=$('cvT'); if(!cv) return;
+  var nSay = sec==='sic' ? d.sic.length : d.olcum.length;
+  $('trSay').textContent = nSay+' ölçüm';
+  $('trBaslik').textContent = (sec==='sic'?'Motor':SONUC.nokta)+' · '+tanim[1]+(tanim[2]?' ('+tanim[2]+')':'');
+  $('trLejant').innerHTML = sr.map(function(s){ return '<span><i style="border-top:2px '+(s.kesik.length?'dashed':'solid')+' '+s.renk+'"></i>'+esc(s.ad)+'</span>'; }).join('');
+  var tum=[]; sr.forEach(function(s){ tum=tum.concat(s.pts); });
+  if(tum.length<1){ var g0=cv.getContext('2d'); g0.clearRect(0,0,cv.width,cv.height); $('okumaT').textContent = sec==='sic' ? 'Termal Takip\'te bu motorun sıcaklık ölçümü yok.' : 'Trend için en az bir kayıtlı ölçüm gerekiyor.'; $('trTablo').innerHTML=''; return; }
+  if(tum.length<2 && sec!=='sic') $('okumaT').textContent='Trend için ikinci ölçüm gerekiyor.'; else $('okumaT').textContent='Bir noktaya dokunun';
+  var iso = sec==='hiz' && SONUC.r.iso ? SONUC.r.iso : null;
+  var dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=cv.clientHeight; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  var g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  var L=44, R=12, T=14, B=24, pw=W-L-R, ph=H-T-B;
+  var t0=Math.min.apply(null, tum.map(function(x){ return +x.t; })), t1=Math.max.apply(null, tum.map(function(x){ return +x.t; }));
+  if(t1-t0<864e5){ t0-=432e5; t1+=432e5; }
+  var ymax=Math.max.apply(null, tum.map(function(x){ return x.v; })), ymin=sec==='sic'?Math.min(0, Math.min.apply(null, tum.map(function(x){ return x.v; }))):0;
+  if(iso) ymax=Math.max(ymax, iso.bc*1.05);
+  ymax = ymax>0 ? ymax*1.12 : 1;
+  var X=function(t){ return L+(+t-t0)/(t1-t0)*pw; }, Y=function(y){ return T+ph-(y-ymin)/(ymax-ymin)*ph; };
+  g.font='10px ui-monospace,monospace'; g.strokeStyle='#1b2638'; g.fillStyle='#7a96b8'; g.lineWidth=1;
+  for(var i=0;i<=4;i++){ var yv=ymin+(ymax-ymin)*i/4, yy=Y(yv); g.beginPath(); g.moveTo(L,yy); g.lineTo(W-R,yy); g.stroke(); g.fillText(sayiYaz(yv, yv<1?2:1),2,yy+3); }
+  var ay=['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+  [0,0.5,1].forEach(function(f){ var tt=new Date(t0+(t1-t0)*f), xx=L+pw*f; g.fillText(tt.getDate()+' '+ay[tt.getMonth()], Math.min(W-R-40, Math.max(L-10, xx-16)), H-6); });
+  if(iso){ [['A/B',iso.ab],['B/C',iso.bc],['C/D',iso.cd]].forEach(function(z,i){ if(z[1]>ymax) return; var yy=Y(z[1]);
+    g.strokeStyle=['#00e676','#ffb800','#ff3344'][i]; g.globalAlpha=.6; g.setLineDash([4,4]); g.beginPath(); g.moveTo(L,yy); g.lineTo(W-R,yy); g.stroke(); g.setLineDash([]); g.globalAlpha=1;
+    g.fillStyle=g.strokeStyle; g.fillText(z[0], L+4, yy-3); }); }
+  sr.forEach(function(s){
+    g.strokeStyle=s.renk; g.fillStyle=s.renk; g.lineWidth=2; g.setLineDash(s.kesik); g.beginPath();
+    s.pts.forEach(function(pt,i){ var x=X(pt.t), y=Y(pt.v); if(i) g.lineTo(x,y); else g.moveTo(x,y); }); g.stroke(); g.setLineDash([]);
+    s.pts.forEach(function(pt){ g.beginPath(); g.arc(X(pt.t),Y(pt.v),3.2,0,7); g.fill(); });
+  });
+  cv.setAttribute('aria-label', tanim[1]+' trendi, '+nSay+' ölçüm, en yüksek '+sayiYaz(ymax/1.12, tanim[3])+' '+tanim[2]);
+  // Seçili nokta (yeniden çizimde, ör. ekran döndürmede, korunur)
+  var secT = d.secili && d.secili[sec], secPt = null;
+  if(secT!=null) tum.forEach(function(pt){ if(+pt.t===secT) secPt=pt; });
+  $('trAc').innerHTML='';
+  if(secPt){
+    var bx=X(secPt.t); g.strokeStyle='#fff'; g.globalAlpha=.7; g.lineWidth=1; g.beginPath(); g.moveTo(bx,T); g.lineTo(bx,T+ph); g.stroke(); g.globalAlpha=1;
+    var ayni=[]; sr.forEach(function(s){ s.pts.forEach(function(q2){ if(+q2.t===secT) ayni.push(s.ad.split(' ')[0]+' '+sayiYaz(q2.v, tanim[3])); }); });
+    $('okumaT').textContent=tarihSaatYaz(pbYaz(secPt.t))+' · '+ayni.join(' · ')+(tanim[2]?' '+tanim[2]:'');
+    var id=secPt.id;
+    if(id && id!=='_yeni' && !(SONUC.rec && SONUC.rec.id===id)) $('trAc').innerHTML='<button class="btn btn-g btn-t" style="margin-top:8px" onclick="git(\'sonuc\',{id:\''+id+'\'})">Bu ölçümü aç</button>';
+  }
+  cv.onclick=function(e){
+    var rc=cv.getBoundingClientRect(), x=e.clientX-rc.left, best=null;
+    tum.forEach(function(pt){ var dx=Math.abs(X(pt.t)-x); if(!best||dx<best.dx) best={ dx:dx, pt:pt }; });
+    if(!best) return;
+    d.secili=d.secili||{}; d.secili[sec]=+best.pt.t; trendCiz(p, d);
+  };
+  // Son ölçümler tablosu
+  var satirlar = sec==='sic' ? d.sic.slice(-10).reverse().map(function(o){ return [tarihYaz(o.olcum_tarihi), sayiYaz(o.sicaklik,1)+' °C', dolu(o.ortam)?sayiYaz(o.sicaklik-o.ortam,1)+' K':'—']; })
+    : d.olcum.slice(-10).reverse().map(function(o){ return [tarihYaz(o.tarih)].concat(['X','Y','Z'].map(function(a){ var x=o.sonuc.axes[a]; var vv=x?tanim[4](x):null; return vv==null?'—':sayiYaz(vv, tanim[3]); })); });
+  var bas = sec==='sic' ? ['Tarih','Sıcaklık','ΔT'] : ['Tarih','X','Y','Z'];
+  $('trTablo').innerHTML='<table class="olc-tablo"><tr>'+bas.map(function(b){ return '<th>'+b+'</th>'; }).join('')+'</tr>'+satirlar.map(function(r){ return '<tr>'+r.map(function(c){ return '<td>'+esc(c)+'</td>'; }).join('')+'</tr>'; }).join('')+'</table>';
+}
+
 // ═══════════════ BAŞLANGIÇ ═══════════════
 function hedefVeyaAna(){
   var u=new URLSearchParams(location.search), tag=u.get('tag');
   git('uniteListe',{},false,true);
   if(tag && /^[a-z0-9]{15}$/.test(tag)) git('tagDetay',{ id:tag });
 }
-window.addEventListener('resize', function(){ clearTimeout(window._rz); window._rz=setTimeout(function(){ if(GORUNUM.v==='sonuc'){ if((GORUNUM.p.sekme)==='grafik') grafikleriCiz(GORUNUM.p); if(GORUNUM.p.sekme==='rulman') zarfCiz(GORUNUM.p); } },150); });
+window.addEventListener('resize', function(){ clearTimeout(window._rz); window._rz=setTimeout(function(){ if(GORUNUM.v==='sonuc'){ if((GORUNUM.p.sekme)==='grafik') grafikleriCiz(GORUNUM.p); if(GORUNUM.p.sekme==='rulman') zarfCiz(GORUNUM.p); if(GORUNUM.p.sekme==='trend' && SONUC && SONUC._trend) trendCiz(GORUNUM.p, SONUC._trend); } },150); });
 window.addEventListener('error', function(e){ tost('Hata: '+e.message,'hata'); });
 bekleyenRozet();
 if(token()) hedefVeyaAna(); else git('giris',{},false,true);
