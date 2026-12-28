@@ -1230,6 +1230,7 @@ GORUNUMLER.tagDetay=function(p){
     h+=beslemeBolumu(t,'tagler');
     var kapali=KURULUM_TAMAM===false?' disabled':'';
     h+='<a class="btn btn-g btn-t" style="margin-bottom:8px;text-decoration:none;color:var(--accent);border-color:var(--accent)" href="'+TERMAL_URL+'?unite='+encodeURIComponent(p.unite)+'&tag='+encodeURIComponent(t.ad)+'">&#127777;&#xFE0E; Sıcaklık ölçümü gir (Termal Takip)</a>';
+    h+='<a class="btn btn-g btn-t" style="margin-bottom:8px;text-decoration:none;color:var(--accent);border-color:var(--accent)" href="titresim.html?tag='+t.id+'">&#8767;&#xFE0E; Titreşim ölçümü (WS300)</a>';
     h+='<div class="satir-btn"><button class="btn btn-p"'+kapali+' onclick="motorForm()">+ Bakım</button><button class="btn btn-p"'+kapali+' onclick="motorForm(null,\'Yağlama\')">+ Yağlama</button><button class="btn btn-p"'+kapali+' onclick="motorForm(null,\'Motor değişimi\')">+ Motor değişti</button></div>';
     h+='<div class="kart"><div class="kh">Bakım geçmişi ('+gecmis.length+')</div>'+(gecmis.length?gecmis.map(function(r){
       var deg=r.tur==='Motor değişimi';

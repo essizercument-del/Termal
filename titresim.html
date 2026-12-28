@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="theme-color" content="#080c14">
+<meta name="robots" content="noindex, nofollow">
+<title>Titreşim</title>
+<link rel="icon" type="image/png" sizes="192x192" href="bakim-ikon/192.png">
+<style>
+:root{
+  --bg:#080c14;--surface:#0f1624;--panel:#141c2e;--border:#1e2d4a;
+  --accent:#00d4ff;--yellow:#ffb800;--red:#ff3344;--green:#00e676;
+  --text:#c8d8f0;--dim:#4a6080;--mid:#7a96b8;
+  --mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
+  --head:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px;min-height:100vh}
+#ust{position:fixed;top:0;left:0;right:0;z-index:50;height:52px;background:rgba(8,12,20,.96);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;padding:0 12px}
+#geri{display:none;background:none;border:1px solid var(--border);border-radius:4px;color:var(--accent);font:11px var(--mono);padding:5px 8px;cursor:pointer}
+#baslik{font-family:var(--head);font-size:18px;font-weight:800;letter-spacing:1.5px;color:var(--accent);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+#ayarBtn{background:none;border:none;color:var(--mid);font-size:18px;cursor:pointer;padding:4px}
+#icerik{padding:66px 12px 76px;max-width:640px;margin:0 auto}
+#alt{position:fixed;bottom:0;left:0;right:0;z-index:50;height:58px;background:rgba(8,12,20,.97);border-top:1px solid var(--border);display:grid;grid-template-columns:1fr 1fr 1fr}
+#alt button{background:none;border:none;color:var(--dim);font:600 11px var(--mono);letter-spacing:.5px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+#alt button b{font-size:18px;font-weight:400}
+#alt button.aktif{color:var(--accent)}
+.kart{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:13px;margin-bottom:10px}
+.kh{font-family:var(--head);font-size:13px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--mid);margin-bottom:10px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:10px 14px;border-radius:5px;border:none;cursor:pointer;font:600 11px var(--mono);letter-spacing:.5px;text-transform:uppercase}
+.btn-p{background:var(--accent);color:var(--bg)}
+.btn-g{background:transparent;color:var(--mid);border:1px solid var(--border)}
+.btn-d{background:transparent;color:var(--red);border:1px solid rgba(255,51,68,.35)}
+.btn-k{padding:6px 9px;font-size:10px}
+.btn-t{width:100%}
+.btn:disabled{opacity:.4}
+.satir-btn{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:7px;margin-bottom:10px}
+.liste-oge{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:8px;cursor:pointer}
+.liste-oge:active{background:var(--panel)}
+.liste-oge .ana{flex:1;min-width:0}
+.liste-oge .ad{font-family:var(--head);font-size:17px;font-weight:700;color:var(--text);letter-spacing:.5px}
+.liste-oge .acik{font-size:11px;color:var(--mid);margin-top:2px;overflow-wrap:anywhere}
+.ok-sag{color:var(--dim);font-size:16px}
+.nokta{width:10px;height:10px;border-radius:50%;flex:none;background:var(--dim)}
+.nokta.ok{background:var(--green)}.nokta.warn{background:var(--yellow)}.nokta.bad{background:var(--red)}
+.rozet{display:inline-block;font-size:10px;font-weight:600;border-radius:999px;padding:2px 8px;background:var(--panel);color:var(--accent);border:1px solid var(--border);margin:2px 4px 0 0}
+.rozet.kirmizi{color:var(--red);border-color:rgba(255,51,68,.4)}
+.rozet.yesil{color:var(--green);border-color:rgba(0,230,118,.35)}
+.durum{display:flex;gap:10px;align-items:flex-start;border-radius:8px;padding:12px;margin-bottom:10px;border:1px solid var(--border);background:var(--surface)}
+.durum.ok{border-color:rgba(0,230,118,.4)}.durum.warn{border-color:rgba(255,184,0,.5)}.durum.bad{border-color:rgba(255,51,68,.55)}
+.durum b{display:block;font-size:14px;color:var(--text)}
+.durum span{font-size:11px;color:var(--mid);line-height:1.6}
+.durum .nokta{margin-top:4px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:5px 12px}
+dt{color:var(--dim)}dd{overflow-wrap:anywhere}
+.sekmeler{display:flex;gap:6px;margin-bottom:10px}
+.sekmeler button{flex:1;background:var(--surface);border:1px solid var(--border);color:var(--mid);border-radius:6px;padding:9px 4px;font:600 11px var(--mono);cursor:pointer}
+.sekmeler button.aktif{border-color:var(--accent);color:var(--accent)}
+.kayit{border-left:3px solid var(--accent);padding:2px 0 2px 11px;margin-bottom:16px}
+.kayit.kirmizi{border-left-color:var(--red)}.kayit.md{border:1px dashed var(--green);border-left:3px dashed var(--green)}.kayit.yesil{border-left-color:var(--green)}
+.kayit .ust{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.kayit .tarih{font-weight:700;color:var(--text)}
+.kayit .meta{font-size:11px;color:var(--mid);margin-top:3px}
+.kayit .metin{margin-top:6px;white-space:pre-wrap;line-height:1.5}
+.kayit .islem{margin-top:7px;display:flex;gap:6px}
+.dosyalar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.dosyalar a{display:block;border:1px solid var(--border);border-radius:6px;overflow:hidden;color:var(--accent);text-decoration:none}
+.dosyalar img{display:block;width:72px;height:72px;object-fit:cover}
+.dosyalar .pdf{width:72px;height:72px;display:flex;align-items:center;justify-content:center;font-weight:700;background:var(--panel)}
+.olc-tablo{width:100%;border-collapse:collapse;font-size:11px}
+.olc-tablo th,.olc-tablo td{padding:6px 4px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+.olc-tablo th:first-child,.olc-tablo td:first-child{text-align:left}
+.olc-tablo th{color:var(--dim);font-weight:600}
+.olc-tablo tr{cursor:pointer}
+.tablo-kap{overflow-x:auto}
+.grafik{width:100%;height:auto;display:block;margin-top:6px}
+.bos{color:var(--dim);text-align:center;padding:18px 6px}
+.uyari{background:rgba(255,184,0,.08);border:1px solid rgba(255,184,0,.4);color:var(--yellow);border-radius:8px;padding:11px;margin-bottom:10px;line-height:1.6}
+.fg{margin-bottom:11px}
+.fl{display:block;font-size:10px;color:var(--mid);letter-spacing:.6px;text-transform:uppercase;margin-bottom:4px}
+.fi{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:5px;color:var(--text);font:13px var(--mono);padding:10px}
+.fi:focus{outline:none;border-color:var(--accent)}
+textarea.fi{min-height:78px;resize:vertical}
+.iki{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cipler{display:flex;flex-wrap:wrap;gap:6px}
+.cipler label{display:flex;align-items:center;gap:5px;border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:11px;cursor:pointer}
+.cipler input{accent-color:var(--accent)}
+.ipucu{font-size:10px;color:var(--dim);margin-top:4px;line-height:1.5}
+#perde{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.7);display:none;align-items:flex-end;justify-content:center}
+#perde.acik{display:flex}
+#modal{background:var(--surface);border:1px solid var(--border);border-radius:12px 12px 0 0;width:100%;max-width:640px;max-height:92vh;overflow:auto;padding:16px 14px 22px}
+.mb{font-family:var(--head);font-size:18px;font-weight:800;color:var(--accent);letter-spacing:1px;margin-bottom:12px;text-transform:uppercase}
+.m-islem{display:flex;gap:8px;margin-top:14px}
+.m-islem .btn{flex:1}
+#tost{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);z-index:90;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:10px 14px;font-size:12px;display:none;max-width:92vw}
+#kuyrukBtn{display:none;background:rgba(255,184,0,.12);border:1px solid rgba(255,184,0,.5);color:var(--yellow);border-radius:4px;font:600 11px var(--mono);padding:5px 8px;cursor:pointer;white-space:nowrap}
+.cevrimdisi{background:rgba(74,96,128,.15);border:1px solid var(--border);color:var(--mid);border-radius:8px;padding:9px 11px;margin-bottom:10px;font-size:11px;line-height:1.6}
+#tost.uyar{border-color:var(--yellow);color:var(--yellow)}
+#tost.hata{border-color:var(--red);color:var(--red)}#tost.iyi{border-color:var(--green);color:var(--green)}
+.log{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:9px;font-size:11px;line-height:1.7;white-space:pre-wrap;margin-top:10px;max-height:300px;overflow:auto}
+.ara{margin-bottom:10px}
+/* Rapor */
+.rap-sec label{display:flex;gap:9px;align-items:center;padding:7px 0;cursor:pointer}
+.rap-sec input[type=checkbox],.tag-sec input{accent-color:var(--accent);width:17px;height:17px;flex:none}
+.rap-tablo{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:4px}
+.rap-tablo th,.rap-tablo td{padding:6px 5px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top;overflow-wrap:anywhere}
+.rap-tablo th{color:var(--mid);font-weight:600}
+.rap-tablo .sag{text-align:right;white-space:nowrap}
+.rap-tablo tr.top td{font-weight:700}
+.rap-gec{color:var(--red);font-weight:700}.rap-yak{color:var(--yellow);font-weight:700}
+.rap-bas{display:none}
+.tag-sec{max-height:210px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:4px 10px}
+.tag-sec label{display:flex;gap:9px;align-items:center;padding:6px 0;cursor:pointer}
+:root{--orange:#ff8a3d}
+.kh-satir{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.kh-satir .kh{margin-bottom:0}
+.bilgi3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px}.bilgi3 b{color:var(--text);font-size:13px;overflow-wrap:anywhere}
+.secici{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--border);border-radius:7px;overflow:hidden;margin-bottom:10px}
+.secici button{background:var(--surface);border:0;color:var(--mid);font:700 12px var(--mono);letter-spacing:1px;padding:12px 4px;cursor:pointer;min-height:44px}
+.secici button.aktif{background:var(--accent);color:var(--bg)}
+.secici.kucuk button{padding:9px 2px;min-height:40px;font-size:11px}
+.onay{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mid);margin:-4px 0 10px}.onay input{accent-color:var(--accent);width:18px;height:18px}
+.btn.buyuk{flex-direction:column;min-height:64px;font:800 20px var(--head);letter-spacing:2px;margin-bottom:10px}
+.btn.buyuk small{font:600 10px var(--mono);letter-spacing:0;text-transform:none;opacity:.85}
+.eksen-kutu{background:var(--panel);border-radius:6px;padding:8px}.eksen-kutu b{font-size:18px}
+.zA,.zB{color:var(--green)}.zC{color:var(--orange)}.zD{color:var(--red)}
+.zon{display:inline-block;min-width:20px;text-align:center;border-radius:4px;padding:1px 5px;font-weight:700;background:var(--panel)}
+.kivilcim{width:100%;height:48px;display:block;margin-top:4px}
+.ortak{font-size:12px;line-height:1.5}
+.gecmis{display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid var(--border);cursor:pointer}
+.gecmis .tarih{flex:1}.gecmis .sag{font-weight:700;color:var(--text)}
+.nokta.warn2{background:var(--orange)}
+.rozet.ok{color:var(--green)}.rozet.warn{color:var(--yellow)}.rozet.warn2{color:var(--orange)}.rozet.bad{color:var(--red)}
+.karar{border:1px solid var(--border);border-radius:9px;padding:12px 14px;margin-bottom:10px;background:var(--surface)}
+.karar .kb{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.karar .kb b{font:800 28px var(--head);letter-spacing:1px}.karar .kb span{font-size:11px;color:var(--mid)}
+.karar .km{font-size:12px;line-height:1.5;margin-top:2px}.karar .kd{font-size:10.5px;color:var(--mid);margin-top:6px}
+.karar.ok{border-color:rgba(0,230,118,.45)}.karar.ok b{color:var(--green)}
+.karar.warn{border-color:rgba(255,184,0,.5)}.karar.warn b{color:var(--yellow)}
+.karar.warn2{border-color:rgba(255,138,61,.55);background:rgba(255,138,61,.06)}.karar.warn2 b{color:var(--orange)}
+.karar.bad{border-color:rgba(255,51,68,.6);background:rgba(255,51,68,.06)}.karar.bad b{color:var(--red)}
+.degisim{border:1px solid var(--border);border-radius:8px;padding:9px 11px;margin-bottom:10px;font-size:12px;color:var(--mid);line-height:1.5}
+.degisim.kotu{border-color:rgba(255,138,61,.55);color:var(--orange)}.degisim b{color:inherit}
+.bulgu{background:var(--surface);border:1px solid var(--border);border-left:4px solid var(--accent);border-radius:8px;padding:10px 12px;margin-bottom:10px}
+.bulgu.warn{border-left-color:var(--yellow)}.bulgu.warn2{border-left-color:var(--orange)}.bulgu.bad{border-left-color:var(--red)}.bulgu.ok{border-left-color:var(--accent)}
+.bulgu .bu{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.bulgu .bu b{color:var(--text);font-size:13.5px}
+.bulgu .bd{font-size:11.5px;margin-top:5px;line-height:1.5;color:var(--text)}.bulgu .bx{font-size:12px;color:var(--mid);margin-top:5px;line-height:1.55}.bulgu .bx b{color:var(--text)}
+.spektrum{width:100%;height:220px;display:block;background:var(--bg);border:1px solid var(--border);border-radius:6px;touch-action:manipulation}
+.okuma{font-size:11.5px;color:var(--accent);min-height:18px;margin-top:5px}
+.rulman-bas{display:flex;justify-content:space-between;align-items:center;gap:10px}.buyuk-yazi{font:700 24px var(--head);color:var(--text)}
+.sorunlu{border-color:rgba(255,138,61,.45)}.sorunlu .liste-oge{margin-bottom:6px}
+#bekBtn{display:none;background:rgba(255,184,0,.12);border:1px solid rgba(255,184,0,.5);color:var(--yellow);border-radius:4px;font:600 11px var(--mono);padding:5px 8px;cursor:pointer}
+#tost.uyar{border-color:var(--yellow);color:var(--yellow)}
+</style>
+</head>
+<body>
+<div id="ust"><button id="geri" onclick="history.back()">&#8592; Geri</button><div id="baslik">Titreşim</div><button id="bekBtn" onclick="bekleyenGonder()"></button></div>
+<div id="icerik"></div>
+<nav id="alt" style="grid-template-columns:1fr 1fr">
+  <button id="nMot" onclick="git('uniteListe',{},true,true)"><b>&#8767;&#xFE0E;</b>MOTOR</button>
+  <button id="nAyar" onclick="git('ayar',{})"><b>&#9881;&#xFE0E;</b>AYARLAR</button>
+</nav>
+<div id="perde" onclick="if(event.target===this)modalKapat()"><div id="modal"></div></div>
+<div id="tost"></div>
+<script>
+/*CORE-BEGIN*/
+// ============================================================
+// HESAP ÇEKİRDEĞİ — tarayıcıya ve sensöre bağımlı değil, Node'da test edilir.
+// Birimler: ivme g, hız mm/s, frekans Hz. Spektrum değerleri RMS'tir.
+// ============================================================
+const G_MMS2 = 9806.65;            // 1 g = 9806.65 mm/s²
+const SCALE_G_PER_LSB = 0.0006104; // WS300: 0.6104 mg/bit (±20 g)
+const FS_DEFAULT = 6510;           // WS300 örnekleme hızı (sensör bildirmezse)
+
+// Rulman katsayıları (devir frekansı başına): BPFO, BPFI, BSF (bilyenin kendi dönüşü), FTF
+const BEARINGS = {
+  '6200':[3.0476,4.9524,1.9809,0.3809],'6201':[2.5455,4.4545,1.6970,0.3636],'6202':[3.0499,4.9501,1.9862,0.3812],
+  '6203':[3.0531,4.9469,1.9937,0.3816],'6204':[3.0522,4.9478,1.9916,0.3815],'6205':[3.5850,5.4150,2.3574,0.3983],
+  '6206':[3.5682,5.4318,2.3112,0.3965],'6207':[3.5653,5.4347,2.3035,0.3961],'6208':[3.5773,5.4227,2.3359,0.3975],
+  '6209':[4.0536,5.9464,2.5470,0.4054],'6210':[4.0929,5.9071,2.6652,0.4093],'6211':[4.0782,5.9218,2.6199,0.4078],
+  '6212':[4.0662,5.9338,2.5838,0.4066],'6213':[4.5591,6.4409,2.8373,0.4145],'6214':[4.5597,6.4403,2.8391,0.4145],
+  '6215':[4.5630,6.4370,2.8498,0.4148],'6216':[5.0620,6.9380,3.1202,0.4218],'6217':[4.5751,6.4249,2.8891,0.4159],
+  '6218':[4.5593,6.4407,2.8378,0.4145],'6219':[4.1014,5.8986,2.6924,0.4101],
+  '6305':[2.5747,4.4253,1.7591,0.3678],'6306':[3.0536,4.9464,1.9950,0.3817],'6307':[3.0613,4.9387,2.0132,0.3827],
+  '6308':[3.0719,4.9281,2.0390,0.3840],'6309':[3.0366,4.9634,1.9555,0.3796],'6310':[3.0475,4.9525,1.9807,0.3809],
+  '6311':[3.0565,4.9435,2.0019,0.3821],'6312':[3.0642,4.9358,2.0203,0.3830],'6313':[3.0708,4.9292,2.0361,0.3838],
+  '6314':[3.0764,4.9236,2.0499,0.3845],'6315':[3.0813,4.9187,2.0621,0.3852],'6316':[3.0856,4.9144,2.0729,0.3857],
+  '6317':[3.0894,4.9106,2.0827,0.3862],'6318':[3.0929,4.9071,2.0913,0.3866],'6319':[3.0959,4.9041,2.0992,0.3870],
+  '6320':[3.0727,4.9273,2.0409,0.3841],'6321':[3.0764,4.9236,2.0499,0.3845],'6322':[3.0566,4.9434,2.0020,0.3821]
+};
+
+// ---------- Temel sayısal araçlar ----------
+function nextPow2(n){ let p = 1; while(p < n) p <<= 1; return p; }
+
+function fft(re, im){
+  const n = re.length;
+  for(let i = 1, j = 0; i < n; i++){
+    let bit = n >> 1;
+    for(; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if(i < j){ let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  const half = n >> 1, cs = new Float64Array(half), sn = new Float64Array(half);
+  for(let k = 0; k < half; k++){ cs[k] = Math.cos(2*Math.PI*k/n); sn[k] = -Math.sin(2*Math.PI*k/n); }
+  for(let len = 2; len <= n; len <<= 1){
+    const h = len >> 1, step = n / len;
+    for(let i = 0; i < n; i += len){
+      for(let k = 0; k < h; k++){
+        const wr = cs[k*step], wi = sn[k*step], a = i + k, b = a + h;
+        const xr = re[b]*wr - im[b]*wi, xi = re[b]*wi + im[b]*wr;
+        re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
+      }
+    }
+  }
+}
+function ifft(re, im){
+  const n = re.length;
+  for(let i = 0; i < n; i++) im[i] = -im[i];
+  fft(re, im);
+  for(let i = 0; i < n; i++){ re[i] /= n; im[i] = -im[i] / n; }
+}
+
+// Doğrusal eğilimi ve ortalamayı (DC, yerçekimi, ofset) çıkarır.
+function detrend(x){
+  const n = x.length; let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for(let i = 0; i < n; i++){ sx += i; sy += x[i]; sxx += i*i; sxy += i*x[i]; }
+  const b = (n*sxy - sx*sy) / (n*sxx - sx*sx), a = (sy - b*sx) / n;
+  const y = new Float64Array(n);
+  for(let i = 0; i < n; i++) y[i] = x[i] - (a + b*i);
+  return y;
+}
+function median(arr){
+  if(!arr.length) return 0;
+  const s = Float64Array.from(arr).sort(); const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2;
+}
+function timeStats(x){
+  const n = x.length; let s2 = 0, s4 = 0, pk = 0;
+  for(let i = 0; i < n; i++){ const v = x[i], v2 = v*v; s2 += v2; s4 += v2*v2; if(Math.abs(v) > pk) pk = Math.abs(v); }
+  const rms = Math.sqrt(s2/n);
+  return { rms, peak: pk, crest: rms > 0 ? pk/rms : 0, kurt: rms > 0 ? (s4/n)/(rms*rms*rms*rms) : 0 };
+}
+
+// Hanning pencereli spektrum. amp[k]: g RMS (çizgi okuması), pow[k]: g² (bant toplamı için).
+// Sıfır doldurma yapıldığı için bant gücü: P = 2|X|² / (Nfft · Σw²); Σ P = zaman RMS² (Parseval).
+function spectrum(x, fs){
+  const n = x.length, nfft = nextPow2(n);
+  const re = new Float64Array(nfft), im = new Float64Array(nfft);
+  let sw = 0, sw2 = 0;
+  for(let i = 0; i < n; i++){
+    const w = 0.5 - 0.5*Math.cos(2*Math.PI*i/(n-1));
+    re[i] = x[i]*w; sw += w; sw2 += w*w;
+  }
+  fft(re, im);
+  const nb = nfft/2 + 1, amp = new Float64Array(nb), pow = new Float64Array(nb);
+  for(let k = 1; k < nb; k++){
+    const m2 = re[k]*re[k] + im[k]*im[k], one = (k === nfft/2) ? 1 : 2;
+    amp[k] = (2*Math.sqrt(m2)/sw) / Math.SQRT2;
+    pow[k] = one*m2 / (nfft*sw2);
+  }
+  return { df: fs/nfft, amp, pow, fs };
+}
+// İvme spektrumundan hız spektrumu (her çizgi: v = a·g/(2πf)).
+function velocityOf(sp){
+  const nb = sp.amp.length, amp = new Float64Array(nb), pow = new Float64Array(nb);
+  for(let k = 1; k < nb; k++){
+    const f = k*sp.df; if(f < 1) continue;
+    const c = G_MMS2/(2*Math.PI*f);
+    amp[k] = sp.amp[k]*c; pow[k] = sp.pow[k]*c*c;
+  }
+  return { df: sp.df, amp, pow, fs: sp.fs };
+}
+function bandRms(sp, lo, hi, excl){
+  let e = 0;
+  const k0 = Math.max(1, Math.ceil(lo/sp.df)), k1 = Math.min(sp.pow.length-1, Math.floor(hi/sp.df));
+  for(let k = k0; k <= k1; k++){
+    const f = k*sp.df;
+    if(excl && excl.some(([a, b]) => f >= a && f <= b)) continue;
+    e += sp.pow[k];
+  }
+  return Math.sqrt(e);
+}
+
+// Belirli bir frekans çevresinde çizgi arar. rms: çizginin enerjisi (±3 bin),
+// ratio: çizgi / komşuluktaki gürültü tabanı (medyan). ratio ≥ 3 ≈ belirgin tepe.
+const LINE_HALF_BINS = 3;
+function lineAt(sp, f, tolHz){
+  const n = sp.pow.length, df = sp.df;
+  const k0 = Math.max(1, Math.floor((f - tolHz)/df)), k1 = Math.min(n-2, Math.ceil((f + tolHz)/df));
+  if(k1 < k0 || f <= 0) return null;
+  let kb = k0;
+  for(let k = k0; k <= k1; k++) if(sp.pow[k] > sp.pow[kb]) kb = k;
+  let e = 0;
+  for(let k = kb - LINE_HALF_BINS; k <= kb + LINE_HALF_BINS; k++) if(k >= 1 && k < n) e += sp.pow[k];
+  const span = Math.max(8, 6*tolHz), ex = tolHz + (LINE_HALF_BINS + 1)*df;
+  const vals = [];
+  const s0 = Math.max(1, Math.floor((f - span)/df)), s1 = Math.min(n-1, Math.ceil((f + span)/df));
+  for(let k = s0; k <= s1; k++) if(Math.abs(k*df - f) > ex) vals.push(sp.pow[k]);
+  const floorE = median(vals)*(2*LINE_HALF_BINS + 1);
+  // Parabolik ara değerleme ile daha hassas frekans
+  let fk = kb;
+  if(kb > 1 && kb < n-1){
+    const a = Math.log(sp.amp[kb-1] + 1e-30), b = Math.log(sp.amp[kb] + 1e-30), c = Math.log(sp.amp[kb+1] + 1e-30);
+    const d = a - 2*b + c; if(d < 0) fk = kb + 0.5*(a - c)/d;
+  }
+  // edge: en büyük değer arama penceresinin ucunda → komşu bir çizginin eteği olabilir
+  return { f: fk*df, rms: Math.sqrt(e), ratio: floorE > 0 ? Math.sqrt(e/floorE) : 99, edge: kb === k0 || kb === k1 };
+}
+
+// Zarf (demodülasyon): sinyal [lo, hi] bandına süzülür, analitik sinyalin genliği alınır.
+// Döner: env (zarf, g), bp (bant geçirilmiş zaman sinyali, g)
+function envelope(x, fs, lo, hi){
+  const n = x.length, nfft = nextPow2(n), df = fs/nfft;
+  const re = new Float64Array(nfft), im = new Float64Array(nfft);
+  // Uçlarda %5 yumuşak pencere (Tukey): kesik uçlar filtrede sahte darbe üretmesin.
+  const m = Math.floor(0.05*n);
+  for(let i = 0; i < n; i++){
+    const w = i < m ? 0.5 - 0.5*Math.cos(Math.PI*i/m) : i >= n - m ? 0.5 - 0.5*Math.cos(Math.PI*(n - 1 - i)/m) : 1;
+    re[i] = x[i]*w;
+  }
+  fft(re, im);
+  for(let k = 0; k < nfft; k++){
+    const f = k*df, pos = k > 0 && k < nfft/2;
+    if(pos && f >= lo && f <= hi){ re[k] *= 2; im[k] *= 2; }
+    else { re[k] = 0; im[k] = 0; }
+  }
+  ifft(re, im);
+  // Yalnızca pencerenin tam açık olduğu orta bölüm döndürülür.
+  const len = n - 2*m, env = new Float64Array(len), bp = new Float64Array(len);
+  for(let i = 0; i < len; i++){ bp[i] = re[i+m]; env[i] = Math.hypot(re[i+m], im[i+m]); }
+  return { env, bp };
+}
+
+// ---------- ISO 10816 / 20816-3 ----------
+function isoLimits(kw, foundation){
+  if(!(kw > 0)) return null;
+  const flex = foundation === 'esnek';
+  if(kw < 15) return { name: 'ISO 10816-1 Sınıf I (<15 kW)', ab: 0.71, bc: 1.8, cd: 4.5 };
+  if(kw <= 300) return flex ? { name: 'ISO 20816-3 Grup 2, esnek temel', ab: 2.3, bc: 4.5, cd: 7.1 }
+                            : { name: 'ISO 20816-3 Grup 2, rijit temel', ab: 1.4, bc: 2.8, cd: 4.5 };
+  return flex ? { name: 'ISO 20816-3 Grup 1, esnek temel', ab: 3.5, bc: 7.1, cd: 11.0 }
+              : { name: 'ISO 20816-3 Grup 1, rijit temel', ab: 2.3, bc: 4.5, cd: 7.1 };
+}
+function isoZone(v, L){ if(!L) return null; return v <= L.ab ? 'A' : v <= L.bc ? 'B' : v <= L.cd ? 'C' : 'D'; }
+const ZONE_TEXT = { A: 'A — Yeni makine seviyesi', B: 'B — Sürekli çalışmaya uygun', C: 'C — Uzun süre çalışmaya uygun değil', D: 'D — Hasar riski' };
+
+// ---------- Arıza kuralları ----------
+// Bütün eşikler tek yerde; değiştirince öz-test yeniden çalıştırılmalı.
+const RULES = {
+  peakRatio: 3,          // çizgi / taban: bunun altı "tepe yok" sayılır
+  unbalanceShare: 0.5,   // 1× enerjisi toplam hız enerjisinin en az yarısı
+  looseCount: 4,         // 2×…10× arasında en az bu kadar belirgin harmonik
+  subRatio: 4, envRatio: 3, envStrong: 5,
+  crestWarn: 6, crestHigh: 8, kurtWarn: 5, kurtHigh: 8,
+  skiAccRatio: 20, skiShare: 0.35
+};
+const LEVELS = ['iyi', 'bilgi', 'dikkat', 'uyari', 'alarm'];
+function worse(a, b){ return LEVELS.indexOf(a) >= LEVELS.indexOf(b) ? a : b; }
+function lvlByAmp(v, L){ if(!L) return 'dikkat'; return v > L.cd ? 'alarm' : v > L.bc ? 'uyari' : 'dikkat'; }
+const fmt = (v, d = 2) => (v == null || !isFinite(v)) ? '—' : Number(v).toFixed(d).replace('.', ',');
+
+function analyzeMeasurement(axesG, ctx){
+  const fs = ctx.fs || FS_DEFAULT;
+  const axisNames = Object.keys(axesG);
+  const axial = ctx.axialAxis && axesG[ctx.axialAxis] ? ctx.axialAxis : null;
+  const radial = axisNames.filter(a => a !== axial);
+  const L = isoLimits(ctx.kw, ctx.foundation);
+  const ab = L ? L.ab : 1.4;
+  const f1nom = (ctx.rpm || 0)/60;
+  const fLowV = ctx.rpm && ctx.rpm < 600 ? 2 : 10;
+  const notes = [];
+
+  // 1) Her eksen için temel spektrumlar
+  const A = {};
+  for(const ax of axisNames){
+    const x = detrend(axesG[ax]);
+    const sp = spectrum(x, fs), vs = velocityOf(sp);
+    A[ax] = { x, sp, vs, time: timeStats(x) };
+  }
+
+  // 2) Dönme frekansını (1×) ölçümden düzelt: girilen devrin ±%3'ündeki en güçlü hız tepesi
+  let f1 = f1nom, f1Measured = false;
+  if(f1nom > 0){
+    let best = null;
+    for(const ax of (radial.length ? radial : axisNames)){
+      const ln = lineAt(A[ax].vs, f1nom, 0.03*f1nom);
+      if(ln && ln.ratio >= RULES.peakRatio && (!best || ln.rms > best.rms)) best = ln;
+    }
+    if(best){ f1 = best.f; f1Measured = true; }
+    else notes.push('Ölçümde girilen devre uyan belirgin bir 1× tepesi bulunamadı; girilen devir kullanıldı.');
+  }
+
+  // 3) Sürücü (şebeke) frekansı fe: girilmişse o; yoksa 2×fe tepesi p·f1'in biraz üstünde aranır (kayma)
+  const poles = ctx.poles || 4;
+  let fe = ctx.feHz > 0 ? ctx.feHz : null, feFound = !!fe, twoFeLine = {};
+  if(f1 > 0 && !fe){
+    let best = null;
+    const start = poles*f1 + Math.max(0.4, 1.5*A[axisNames[0]].sp.df), end = poles*f1*1.05;
+    for(const ax of axisNames){
+      const mid = (start + end)/2, ln = lineAt(A[ax].vs, mid, (end - start)/2);
+      if(ln && !ln.edge && ln.ratio >= RULES.subRatio && (!best || ln.rms > best.rms)) best = ln;
+    }
+    if(best){ fe = best.f/2; feFound = true; } else fe = poles*f1/2;
+  }
+
+  // 4) Zarf bandı: VFD taşıyıcısının ve yan bantlarının altında kalır
+  const nyq = fs/2, carrier = ctx.carrierHz > 0 && ctx.carrierHz < nyq ? ctx.carrierHz : 0;
+  let envLo = 500, envHi = carrier ? carrier - 4*(fe || 50) - 30 : 0.9*nyq;
+  envHi = Math.min(envHi, 0.9*nyq);
+  if(envHi - envLo < 600) envLo = Math.max(200, envHi - 900);
+
+  const harmTol = n => Math.max(0.6, 0.008*n*f1);
+  const nearOther = (f, tol) => {
+    if(!fe) return false;
+    for(let m = 1; m <= 6; m++) if(Math.abs(f - 2*m*fe) < tol + 0.8) return true;
+    return false;
+  };
+
+  // 5) Eksen bazında değerler
+  const axes = {};
+  for(const ax of axisNames){
+    const a = A[ax];
+    const vOverall = bandRms(a.vs, fLowV, 1000);
+    const hf = bandRms(a.sp, envLo, envHi);
+    const { env, bp } = envelope(a.x, fs, envLo, envHi);
+    const es = spectrum(detrend(env), fs);
+    const imp = timeStats(bp);
+    const harm = [];
+    if(f1 > 0) for(let n = 1; n <= 10; n++){
+      const ln = lineAt(a.vs, n*f1, harmTol(n));
+      harm.push({ n, f: ln ? ln.f : n*f1, rms: ln ? ln.rms : 0, ratio: ln ? ln.ratio : 0, other: nearOther(n*f1, harmTol(n)) });
+    }
+    axes[ax] = { role: ax === axial ? 'eksenel' : 'radyal', vOverall, zone: isoZone(vOverall, L),
+      gRms: a.time.rms, gPeak: a.time.peak, hfRms: hf, crest: imp.crest, kurt: imp.kurt,
+      harm, es, sp: a.sp, vs: a.vs };
+  }
+
+  const findings = [];
+  const add = (f) => findings.push(f);
+  const H = (ax, n) => axes[ax].harm[n-1] || { rms: 0, ratio: 0 };
+  const hasPk = (h, min) => h.ratio >= RULES.peakRatio && h.rms >= min;
+
+  // Ski-slope: düşük frekansta ivme tabanı yükselmiş (montaj/kablo/sensör kaynaklı)
+  const ski = {};
+  for(const ax of axisNames){
+    const a = axes[ax], df = a.sp.df;
+    const lowV = [], lowA = [], refA = [];
+    for(let k = Math.ceil(fLowV/df); k*df <= fLowV + 8; k++){ lowV.push(a.vs.pow[k]); lowA.push(a.sp.pow[k]); }
+    for(let k = Math.ceil((fLowV + 40)/df); k*df <= fLowV + 120; k++) refA.push(a.sp.pow[k]);
+    const accRatio = median(lowA)/(median(refA) || 1e-30);
+    const skiVel = Math.sqrt(median(lowV)*lowV.length);
+    ski[ax] = accRatio >= RULES.skiAccRatio && skiVel >= RULES.skiShare*a.vOverall;
+    if(ski[ax]) add({ key: 'skislope', axis: ax, level: 'dikkat',
+      title: `Düşük frekans kayması (ski-slope) — ${ax}`,
+      detail: `${fmt(fLowV,0)}–${fmt(fLowV+8,0)} Hz bölgesinde geniş bantlı yükselme; bu bölgenin hıza katkısı ≈ ${fmt(skiVel)} mm/s (toplam ${fmt(a.vOverall)} mm/s).`,
+      meaning: 'Hız spektrumu en sol tarafta kayak pisti gibi yükseliyor. Bu genelde makineden değil ölçümden gelir: sensör tam oturmamış, mıknatıs yüzeyi boyalı/eğri, kablo ya da sensör ısıl kayması. Hız (mm/s) değeri olduğundan yüksek çıkar.',
+      action: 'Yüzeyi temizleyip sensörü yeniden oturtun ve ölçümü tekrarlayın. Aynı yerde tekrar ediyorsa sensörü kontrol edin.' });
+  }
+  const anySki = axisNames.some(a => ski[a]);
+
+  // Mekanik gevşeklik: çok sayıda 1× harmoniği ya da yarım harmonikler
+  let loose = false;
+  if(f1 > 0) for(const ax of radial){
+    const cnt = axes[ax].harm.filter(h => h.n >= 2 && !h.other && hasPk(h, 0.3*ab)).length;
+    const halves = [1.5, 2.5, 3.5].map(m => lineAt(axes[ax].vs, m*f1, harmTol(m))).filter(l => l && l.ratio >= RULES.peakRatio && l.rms >= 0.3*ab).length;
+    if(cnt >= RULES.looseCount || halves >= 2){
+      loose = true;
+      const top = Math.max(...axes[ax].harm.map(h => h.rms));
+      add({ key: 'looseness', axis: ax, level: lvlByAmp(top, L),
+        title: `Mekanik gevşeklik belirtisi — ${ax}`,
+        detail: `2×–10× arasında ${cnt} belirgin harmonik${halves ? `, ${halves} yarım harmonik (1,5×, 2,5×…)` : ''}.`,
+        meaning: 'Dönme frekansının katları dizi halinde çıkıyor. Bu, gevşek ayak/cıvata, yatak boşluğu ya da çatlak gibi "takırtı" üreten bir bağlantıya işaret eder. Yarım harmonikler varsa gevşeklik ilerlemiştir ya da sürtünme vardır.',
+        action: 'Ayak cıvatalarını, motor kaidesini ve yatak kapaklarını kontrol edin; yumuşak ayak (soft foot) ölçümü yapın.' });
+    }
+  }
+
+  // Dengesizlik: radyal 1× baskın
+  if(f1 > 0) for(const ax of radial){
+    if(ski[ax] && f1 <= fLowV + 10) continue; // 1× ski-slope bölgesinde: genliği güvenilmez
+    const h1 = H(ax, 1), h2 = H(ax, 2), tot = axes[ax].vOverall;
+    if(hasPk(h1, ab) && (h1.rms*h1.rms) >= RULES.unbalanceShare*tot*tot && h2.rms < 0.5*h1.rms){
+      add({ key: 'unbalance', axis: ax, level: lvlByAmp(h1.rms, L),
+        title: `Dengesizlik belirtisi — ${ax}`,
+        detail: `1× (${fmt(f1,1)} Hz) = ${fmt(h1.rms)} mm/s; toplam hızın %${Math.round(100*h1.rms*h1.rms/(tot*tot))}'i.`,
+        meaning: 'Titreşimin büyük kısmı tam devir frekansında. En sık sebep fan/rotordaki kütle dengesizliğidir (kir birikmesi, kanat aşınması, eksik balans ağırlığı). Eksenel 1× düşükse dengesizlik, yüksekse kaçıklık ya da eğik mil daha olasıdır.',
+        action: 'Fan kanatlarını temizleyin/kontrol edin. Değer yüksekse yerinde balans yaptırın. Devir değiştirildiğinde 1× genliği devrin karesiyle değişiyorsa dengesizlik kesinleşir.' });
+    }
+  }
+
+  // Kaçıklık: eksenel 1×/2× yüksek ya da radyal 2× güçlü
+  if(f1 > 0){
+    const r1 = Math.max(0, ...radial.map(ax => H(ax, 1).rms));
+    const r2 = Math.max(0, ...radial.map(ax => H(ax, 2).other ? 0 : H(ax, 2).rms));
+    const a1 = axial ? H(axial, 1) : null, a2 = axial ? H(axial, 2) : null;
+    const reasons = [];
+    if(a1 && hasPk(a1, 0.7*ab) && a1.rms >= 0.5*r1) reasons.push(`eksenel 1× = ${fmt(a1.rms)} mm/s`);
+    if(a2 && !a2.other && hasPk(a2, 0.7*ab)) reasons.push(`eksenel 2× = ${fmt(a2.rms)} mm/s`);
+    if(!loose && r2 >= 0.7*ab && r2 >= 0.6*r1) reasons.push(`radyal 2× = ${fmt(r2)} mm/s (1×'in ${fmt(r2/(r1||1),1)} katı)`);
+    if(reasons.length){
+      add({ key: 'misalignment', axis: axial || radial[0], level: lvlByAmp(Math.max(r2, a1 ? a1.rms : 0, a2 ? a2.rms : 0), L),
+        title: 'Kaçıklık (hizasızlık) belirtisi',
+        detail: reasons.join('; ') + '.',
+        meaning: 'Motor ile tahrik edilen makine (kaplin) ekseni tam hizada değil. Eksenel yönde 1× ve 2× yükselir, radyal 2× güçlenir. Eğik mil ve kaplin hasarı da benzer görünür.',
+        action: 'Kaplin hizasını (lazer ya da komparatör) kontrol edin; kaplin lastiklerine bakın. Kayışlı tahrikte kasnak hizasını kontrol edin.' + (poles === 2 ? ' Not: 2 kutuplu motorda radyal 2× elektriksel 2×fe ile karışabilir.' : '') });
+    }
+  }
+
+  // Alt-senkron: 0,3–0,8× arasında tek belirgin tepe (FTF hariç)
+  if(f1 > 0 && !anySki){
+    const code = ctx.bearing && BEARINGS[ctx.bearing];
+    const ftf = code ? code[3]*f1 : null;
+    for(const ax of axisNames){
+      // ISO bandının (10 Hz) altına da bakılır: düşük devirde alt-senkron tepe 10 Hz'in altında kalır.
+      const ln = lineAt(axes[ax].vs, 0.55*f1, 0.25*f1);
+      if(!ln || ln.edge || ln.f < 2.5) continue;
+      if(ftf && Math.abs(ln.f - ftf) < Math.max(0.35, 0.02*ftf)) continue;
+      if(ln.ratio >= RULES.subRatio && ln.rms >= 0.5*ab){
+        add({ key: 'subsync', axis: ax, level: lvlByAmp(ln.rms, L),
+          title: `Alt-senkron titreşim — ${ax}`,
+          detail: `${fmt(ln.f,1)} Hz (${fmt(ln.f/f1,2)}×) = ${fmt(ln.rms)} mm/s.`,
+          meaning: 'Devir frekansının altında bir tepe var. Fanlarda en sık sebep akış türbülansı/stall (damper, kanal sorunu); kayışlı tahrikte kayış frekansı; kaymalı yatakta yağ girdabı olabilir.',
+          action: 'Fan damper/çalışma noktasını ve kayış gerginliğini kontrol edin. Tepe kayış frekansıyla örtüşüyorsa kayışları kontrol edin.' });
+        break;
+      }
+    }
+  }
+
+  // Elektriksel: 2×fe
+  if(fe){
+    for(const ax of axisNames){
+      const ln = lineAt(axes[ax].vs, 2*fe, Math.max(0.4, 2*A[ax].sp.df));
+      if(!ln || ln.edge) continue;
+      // Tepe bir devir harmoniğine 2×fe'den daha yakınsa elektriksel sayılmaz (ör. 4 kutupta 4×).
+      if(f1 > 0 && Math.abs(ln.f - Math.round(ln.f/f1)*f1) < Math.abs(ln.f - 2*fe)) continue;
+      if(ln.ratio >= RULES.subRatio && ln.rms >= 0.5*ab && feFound){
+        add({ key: 'electrical', axis: ax, level: lvlByAmp(ln.rms, L),
+          title: `Elektriksel kaynaklı titreşim (2×fe) — ${ax}`,
+          detail: `${fmt(ln.f,1)} Hz = ${fmt(ln.rms)} mm/s (sürücü frekansı fe ≈ ${fmt(fe,1)} Hz${ctx.feHz > 0 ? ', girilen' : ', ölçümden'}).`,
+          meaning: 'Şebeke/sürücü frekansının iki katında tepe var. Mekanik değil manyetik kaynaklıdır: düzensiz hava aralığı (eksantrik rotor), stator sargı ya da faz dengesizliği, gevşek stator sacı.',
+          action: 'Faz akımlarını ve gerilim dengesini ölçün. Motorun enerjisi kesildiği an bu tepe hemen kayboluyorsa kaynak kesinlikle elektrikseldir.' });
+        break;
+      }
+    }
+  }
+
+  // Rulman: zarf spektrumunda arıza frekansları ve harmonikleri
+  const bearing = ctx.bearing && BEARINGS[ctx.bearing] ? ctx.bearing : null;
+  let bf = null;
+  if(bearing && f1 > 0){
+    const c = BEARINGS[bearing];
+    bf = { BPFO: c[0]*f1, BPFI: c[1]*f1, BSF: 2*c[2]*f1, FTF: c[3]*f1 };
+    const names = { BPFO: 'dış bilezik (BPFO)', BPFI: 'iç bilezik (BPFI)', BSF: 'bilye (2×BSF)', FTF: 'kafes (FTF)' };
+    const meaning = {
+      BPFO: 'Dış bilezikte (sabit halka) yüzey hasarı: bilyeler her geçişte hasarın üstünden darbeyle geçer. Rulman hasarlarının en yaygın türüdür.',
+      BPFI: 'İç bilezikte (milde dönen halka) yüzey hasarı. Hasar mille döndüğü için darbeler 1× ile modüle olur; 1× yan bantları bunu doğrular.',
+      BSF: 'Bilye/makara yüzeyinde hasar. Genelde dış ya da iç bilezik hasarıyla birlikte görülür.',
+      FTF: 'Kafes hasarı ya da kafesin bilyeleri düzensiz taşıması. Genelde ileri evrede görülür.'
+    };
+    const ringLines = [];
+    for(const key of ['BPFO', 'BPFI', 'BSF', 'FTF']){
+      let bestAx = null, best = null;
+      for(const ax of axisNames){
+        const es = axes[ax].es, tol = h => Math.max(0.5, 0.008*h*bf[key]);
+        const hits = [];
+        for(let h = 1; h <= 3; h++){
+          const f = h*bf[key], ln = lineAt(es, f, tol(h));
+          if(!ln || ln.edge || ln.ratio < RULES.envRatio) continue;
+          // Bulunan tepe bir devir harmoniğine (n×) ya da 2×fe katına daha yakınsa rulmana yazılmaz.
+          const dOwn = Math.abs(ln.f - f);
+          const dShaft = Math.abs(ln.f - Math.round(ln.f/f1)*f1);
+          const dFe = fe ? Math.abs(ln.f - Math.max(1, Math.round(ln.f/(2*fe)))*2*fe) : 99;
+          if(dShaft < Math.max(0.5, dOwn) || dFe < Math.max(0.5, dOwn)) continue;
+          // Bilye/kafes tepesi, bulunmuş bir bilezik arızasının yan bandıyla (m×BPFx ± k×1×) çakışıyorsa sayılmaz.
+          if((key === 'BSF' || key === 'FTF') && ringLines.some(r => Math.abs(ln.f - r) < tol(h) + 0.5)) continue;
+          hits.push({ h, ...ln });
+        }
+        const h1 = hits.find(x => x.h === 1);
+        // Bilezik arızasında güçlü tek tepe yeter; bilye/kafeste en az iki harmonik istenir (yanlış alarm riski yüksek).
+        const ok = hits.length >= 2 || (h1 && h1.ratio >= RULES.envStrong && (key === 'BPFO' || key === 'BPFI'));
+        if(ok && (!best || hits.length > best.hits.length || (hits.length === best.hits.length && hits[0].ratio > best.hits[0].ratio))){
+          best = { hits }; bestAx = ax;
+        }
+      }
+      if(!best) continue;
+      const ax = bestAx;
+      if(key === 'BPFO' || key === 'BPFI') for(let m = 1; m <= 3; m++) for(let k = -2; k <= 2; k++) ringLines.push(m*bf[key] + k*f1);
+      let extra = '';
+      if(key === 'BPFI'){
+        const sb = [-1, 1].map(s => lineAt(axes[ax].es, bf.BPFI + s*f1, Math.max(0.6, 0.015*bf.BPFI))).filter(l => l && l.ratio >= RULES.envRatio).length;
+        if(sb) extra = ` 1× yan bandı: ${sb} adet (iç bilezik bulgusunu destekler).`;
+      }
+      const vLn = lineAt(axes[ax].vs, bf[key], Math.max(0.6, 0.015*bf[key]));
+      const late = vLn && vLn.ratio >= RULES.peakRatio && vLn.rms >= 0.3*ab;
+      add({ key: 'bearing_' + key, axis: ax, level: late ? 'uyari' : 'dikkat',
+        title: `Rulman: ${names[key]} — ${ax}`,
+        detail: `Zarf spektrumunda ${best.hits.map(x => `${x.h}× ${fmt(x.f,1)} Hz (taban ×${fmt(x.ratio,1)})`).join(', ')}.${extra}` +
+          (late ? ` Hız spektrumunda da ${fmt(vLn.f,1)} Hz'de ${fmt(vLn.rms)} mm/s tepe var → hasar ilerlemiş olabilir.` : ' Hız spektrumunda henüz görünmüyor → orta evre.'),
+        meaning: meaning[key] + ' Zarf analizi darbelerin tekrarlanma hızını gösterir; bu sensörün bandında (~3 kHz) hasar ancak orta evrede yakalanır.',
+        action: late ? 'Rulman değişimini planlayın; yağlamayı kontrol edin ve ölçüm aralığını kısaltın (haftalık).'
+                     : 'Rulmanı yağlayın ve 1–2 hafta sonra tekrar ölçün; bulgu sürüyor ya da büyüyorsa değişim planlayın.' });
+    }
+  } else if(!bearing) notes.push('Rulman kodu girilmediği için rulman arıza frekansları aranmadı.');
+
+  // Darbe göstergeleri (YF bant sinyalinin crest factor ve kurtosis değeri) — tüm eksenler tek bulguda
+  {
+    const hit = axisNames.filter(ax => axes[ax].kurt >= RULES.kurtWarn || axes[ax].crest >= RULES.crestWarn);
+    if(hit.length){
+      const high = hit.some(ax => axes[ax].kurt >= RULES.kurtHigh || axes[ax].crest >= RULES.crestHigh);
+      const worstAx = hit.reduce((a, b) => axes[b].kurt > axes[a].kurt ? b : a);
+      add({ key: 'impact', axis: worstAx, level: high ? 'uyari' : 'dikkat',
+        title: `Darbe (vuruntu) var — ${hit.join(', ')}`,
+        detail: `${fmt(envLo,0)}–${fmt(envHi,0)} Hz bandında ` + hit.map(ax => `${ax}: crest ${fmt(axes[ax].crest,1)}, kurtosis ${fmt(axes[ax].kurt,1)}`).join(' · ') + ' (normal: crest ≈ 4, kurtosis ≈ 3).',
+        meaning: 'Sinyalde kısa, sivri darbeler var. En sık sebep rulman yüzey hasarı ya da yağsızlıktır; sürtünme, kavitasyon ve gevşek parçalar da darbe üretir.',
+        action: 'Rulman bulgusu da varsa rulmanı izlemeye alın. Yalnızca bu bulgu varsa yağlamayı kontrol edip tekrar ölçün.' });
+    }
+  }
+
+  // VFD taşıyıcı (yalnızca bilgi)
+  if(carrier){
+    const seen = axisNames.filter(ax => { const l = lineAt(axes[ax].sp, carrier, 40); return l && l.ratio >= 5; });
+    if(seen.length) add({ key: 'vfd', axis: seen[0], level: 'bilgi',
+      title: 'Sürücü (VFD) taşıyıcısı görüldü',
+      detail: `${fmt(carrier,0)} Hz civarında tepe (${seen.join(', ')}). Bu bölge YF bant RMS ve zarf analizinin dışında tutuldu.`,
+      meaning: 'Bu titreşim değil, sürücünün anahtarlama frekansının sensöre yansımasıdır. Analizi yanıltmaması için hesaptan çıkarılır.',
+      action: 'Bir şey yapmanıza gerek yok.' });
+  }
+
+  // Genel karar
+  let verdict = 'iyi';
+  const zoneLevel = z => z === 'D' ? 'alarm' : z === 'C' ? 'uyari' : 'iyi';
+  for(const ax of axisNames) verdict = worse(verdict, zoneLevel(axes[ax].zone));
+  for(const f of findings) if(f.level !== 'bilgi') verdict = worse(verdict, f.level);
+  if(anySki && verdict !== 'iyi') notes.push('Ski-slope görüldüğü için hız değerleri olduğundan yüksek olabilir; önce ölçümü tekrarlayın.');
+  if(!L) notes.push('Motor gücü girilmediği için ISO bölgesi hesaplanmadı (eşikler için 1,4 mm/s varsayıldı).');
+  if(f1 > 0 && !f1Measured) {}
+  if(fe && !ctx.feHz && !feFound) notes.push(`Sürücü frekansı ölçümden bulunamadı; fe ≈ ${fmt(fe,1)} Hz (devir × kutup / 2) varsayıldı.`);
+
+  return { fs, f1, f1Measured, fe, feFound, fLowV, envLo, envHi, iso: L, axes, findings, verdict, notes, bf, bearing, axial };
+}
+
+// ---------- Test sinyalleri (cevabı bilinen) ----------
+function makeRng(seed){
+  let s = seed >>> 0 || 1;
+  const u = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return (s + 0.5)/4294967296; };
+  return () => Math.sqrt(-2*Math.log(u()))*Math.cos(2*Math.PI*u());
+}
+const TEST_SCENARIOS = {
+  saglam:      { label: 'Sağlam motor (VFD\'li)', expect: [] },
+  dengesizlik: { label: 'Dengesizlik', expect: ['unbalance'] },
+  kaciklik:    { label: 'Kaçıklık', expect: ['misalignment'] },
+  gevseklik:   { label: 'Mekanik gevşeklik', expect: ['looseness'] },
+  bpfo:        { label: 'Rulman dış bilezik (BPFO)', expect: ['bearing_BPFO'], allow: ['impact'] },
+  bpfi:        { label: 'Rulman iç bilezik (BPFI)', expect: ['bearing_BPFI'], allow: ['impact'] },
+  altsenkron:  { label: 'Alt-senkron (fan türbülansı/kayış)', expect: ['subsync'] },
+  elektrik:    { label: 'Elektriksel (2×fe)', expect: ['electrical'] },
+  skislope:    { label: 'Kötü montaj (ski-slope)', expect: ['skislope'] }
+};
+const TEST_CTX = { fs: FS_DEFAULT, rpm: 1480, poles: 4, kw: 55, foundation: 'rijit', bearing: '6313', carrierHz: 2000, axialAxis: 'Z' };
+
+function makeTestSignal(name, o = {}){
+  const fs = o.fs || FS_DEFAULT, n = o.n || 12826, rpm = o.rpm || 1480, p = o.poles || 4, slip = 0.013;
+  const f1 = rpm/60, fe = p*f1/(2*(1 - slip)), carrier = o.carrierHz == null ? 2000 : o.carrierHz;
+  const rnd = makeRng(o.seed || 12345);
+  const ax = { X: new Float64Array(n), Y: new Float64Array(n), Z: new Float64Array(n) };
+  const tone = (arr, f, vRms, ph = 0) => { // hız RMS (mm/s) → ivme (g)
+    const aPk = vRms*Math.SQRT2*2*Math.PI*f/G_MMS2;
+    for(let i = 0; i < n; i++) arr[i] += aPk*Math.sin(2*Math.PI*f*i/fs + ph);
+  };
+  const gTone = (arr, f, gRms) => { for(let i = 0; i < n; i++) arr[i] += gRms*Math.SQRT2*Math.sin(2*Math.PI*f*i/fs); };
+  for(const k of ['X', 'Y', 'Z']) for(let i = 0; i < n; i++) ax[k][i] = 0.01*rnd() + (k === 'X' ? 1 : 0); // X: yerçekimi (MEMS)
+  tone(ax.X, f1, 0.8); tone(ax.Y, f1, 0.7, 1.5); tone(ax.Z, f1, 0.4, 0.7);
+  tone(ax.X, 2*f1, 0.3); tone(ax.Y, 2*f1, 0.25); tone(ax.Z, 2*f1, 0.2);
+  for(const k of ['X', 'Y', 'Z']) tone(ax[k], 2*fe, 0.2, 0.3);
+  if(carrier) for(const k of ['X', 'Y', 'Z']){ gTone(ax[k], carrier, 0.08); gTone(ax[k], carrier - 2*fe, 0.03); gTone(ax[k], carrier + 2*fe, 0.03); }
+  const c = BEARINGS['6313'];
+  const impulses = (fd, amp, mod) => {
+    const fr = 1200, tau = 0.0025, len = Math.ceil(6*tau*fs);
+    for(let j = 0; ; j++){
+      const t0 = (j + 0.01*rnd())/fd; const i0 = Math.round(t0*fs); if(i0 >= n) break;
+      const m = mod ? mod(t0) : 1;
+      for(const [k, s] of [['X', 1], ['Y', 0.7], ['Z', 0.35]]){
+        for(let i = 0; i < len && i0 + i < n; i++){ const t = i/fs; ax[k][i0+i] += s*amp*m*Math.exp(-t/tau)*Math.sin(2*Math.PI*fr*t); }
+      }
+    }
+  };
+  switch(name){
+    case 'dengesizlik': tone(ax.X, f1, 6.5); tone(ax.Y, f1, 5.5, 1.6); break;
+    case 'kaciklik': tone(ax.X, f1, 1.5); tone(ax.X, 2*f1, 3.0); tone(ax.Y, 2*f1, 2.6, 1); tone(ax.Z, f1, 2.5, 0.4); tone(ax.Z, 2*f1, 2.0, 0.9); tone(ax.X, 3*f1, 0.8); break;
+    case 'gevseklik': {
+      const v = [1.2, 1.6, 1.4, 1.3, 1.1, 1.0, 0.9, 0.8];
+      v.forEach((a, i) => { tone(ax.X, (i+1)*f1, a, i); tone(ax.Y, (i+1)*f1, 0.8*a, 2*i); });
+      tone(ax.X, 1.5*f1, 0.6); tone(ax.X, 2.5*f1, 0.6, 1); break;
+    }
+    case 'bpfo': impulses(c[0]*f1, 0.6); break;
+    case 'bpfi': impulses(c[1]*f1, 0.6, t => 0.55 + 0.45*Math.cos(2*Math.PI*f1*t)); break;
+    case 'altsenkron': tone(ax.X, 0.47*f1, 3.0); tone(ax.Y, 0.47*f1, 2.4, 1); break;
+    case 'elektrik': for(const k of ['X', 'Y', 'Z']) tone(ax[k], 2*fe, 3.0, 0.5); break;
+    case 'skislope':
+      for(let f = 4; f <= 18; f += 0.37) for(const k of ['X', 'Y']) tone(ax[k], f, 1.4*Math.pow(8/f, 2), 6.28*Math.abs(rnd()));
+      break;
+  }
+  return ax;
+}
+
+const FAULT_KEYS = ['unbalance', 'misalignment', 'looseness', 'subsync', 'electrical', 'skislope', 'impact', 'bearing_BPFO', 'bearing_BPFI', 'bearing_BSF', 'bearing_FTF'];
+function selfTest(){
+  const rows = [];
+  for(const [name, sc] of Object.entries(TEST_SCENARIOS)){
+    const r = analyzeMeasurement(makeTestSignal(name, TEST_CTX), TEST_CTX);
+    const keys = [...new Set(r.findings.map(f => f.key))];
+    const missing = sc.expect.filter(k => !keys.includes(k));
+    const extra = keys.filter(k => FAULT_KEYS.includes(k) && !sc.expect.includes(k) && !(sc.allow || []).includes(k));
+    rows.push({ name, label: sc.label, ok: !missing.length && !extra.length, found: keys, missing, extra, verdict: r.verdict });
+  }
+  return rows;
+}
+// ---------- Ölçüm kalitesi (ham int16 üzerinde) ----------
+function qualityCheck(raw){
+  const issues = [];
+  for(const ax of Object.keys(raw)){
+    const r = raw[ax]; let clip = 0, s = 0, s2 = 0, run = 1, maxRun = 1;
+    for(let i = 0; i < r.length; i++){
+      const v = r[i]; if(Math.abs(v) >= 32760) clip++; s += v; s2 += v*v;
+      if(i && v === r[i-1]){ run++; if(run > maxRun) maxRun = run; } else run = 1;
+    }
+    const std = Math.sqrt(Math.max(0, s2/r.length - (s/r.length)**2));
+    if(clip > 3) issues.push(`${ax}: sensör doyuma girmiş (${clip} örnek ±20 g sınırında) — darbe/çarpma olabilir, ölçümü tekrarlayın.`);
+    if(std < 3) issues.push(`${ax}: sinyal neredeyse sıfır — makine duruyor olabilir ya da sensör oturmamış.`);
+    else if(maxRun > 50) issues.push(`${ax}: veri takılması (${maxRun} örnek aynı değer) — ölçümü tekrarlayın.`);
+  }
+  return issues;
+}
+/*CORE-END*/
+
+</script>
+<script>
+// ═══════════════ TİTREŞİM (WS300) — Bakım Takip / Termal Takip ile aynı NAS ve tag listesi ═══════════════
+"use strict";
+var APP_SURUM = '2026-12-28.1';
+var PB_VARSAYILAN = 'https://kestirim-bakim.crane-tarpon.ts.net';
+var BAKIM_URL = 'bakim.html';
+var AUTH = '@request.auth.id != ""';
+var KOLEKSIYON = 'titresim_olcumleri';
+var EKSENEL = 'X'; // Kural: sensördeki X oku her zaman mil yönüne bakar (gövde montajı; Z her zaman radyal)
+var KARAR_SIRA = ['iyi','bilgi','dikkat','uyari','alarm'];
+var KARAR_YAZI = { iyi:'İYİ', bilgi:'BİLGİ', dikkat:'DİKKAT', uyari:'UYARI', alarm:'ALARM' };
+var KARAR_MESAJ = {
+  iyi:'Titreşim seviyesi normal, belirgin arıza belirtisi yok.',
+  dikkat:'Erken belirti var. Makine çalışabilir; bulguyu takip edin.',
+  uyari:'Belirgin sorun var. Bakım planlayın, ölçüm aralığını kısaltın.',
+  alarm:'Titreşim hasar riski seviyesinde. En kısa sürede müdahale edin.'
+};
+var KARAR_SINIF = { iyi:'ok', bilgi:'ok', dikkat:'warn', uyari:'warn2', alarm:'bad' };
+var KURULUM_TAMAM = null;
+
+function ls(k, v){ try{ if(v===undefined) return localStorage.getItem(k); if(v===null) localStorage.removeItem(k); else localStorage.setItem(k, v); }catch(e){ return null; } }
+function pbUrl(){ return (ls('titresim_pb_url')||ls('bakim_pb_url')||ls('termal_pb_url')||PB_VARSAYILAN).replace(/\/+$/,''); }
+function token(){ return ls('titresim_pb_token')||ls('bakim_pb_token')||''; }
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function q(s){ return "'"+String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'")+"'"; }
+function js(s){ return esc(JSON.stringify(s)); }
+function sayi(v){ var n=parseFloat(String(v==null?'':v).replace(',','.')); return isFinite(n)?n:null; }
+function sayiYaz(n, ond){ if(n==null||n==='') return ''; return Number(n).toLocaleString('tr-TR',{maximumFractionDigits:ond==null?1:ond, minimumFractionDigits:ond==null?0:ond}); }
+function dolu(n){ return n!=null && n!=='' && Number(n)!==0; }
+function pbOku(v){ if(!v) return null; var d=new Date(String(v).replace(' ','T')); return isNaN(d)?null:d; }
+function pbYaz(d){ return d.toISOString().replace('T',' '); }
+function iki(n){ return (n<10?'0':'')+n; }
+function tarihYaz(v){ var d=pbOku(v); return d ? d.toLocaleDateString('tr-TR',{day:'2-digit',month:'short',year:'numeric'}) : ''; }
+function tarihSaatYaz(v){ var d=pbOku(v); return d ? tarihYaz(v)+' '+iki(d.getHours())+':'+iki(d.getMinutes()) : ''; }
+function kisaTarih(v){ var d=pbOku(v); return d ? d.toLocaleDateString('tr-TR',{day:'2-digit',month:'short'}) : ''; }
+function tost(m, tur){ var t=$('tost'); t.textContent=m; t.className=tur||''; t.style.display='block'; clearTimeout(tost._z); tost._z=setTimeout(function(){ t.style.display='none'; }, tur==='hata'?5000:2600); }
+function modalAc(html){ $('modal').innerHTML=html; $('perde').classList.add('acik'); }
+function modalKapat(){ $('perde').classList.remove('acik'); $('modal').innerHTML=''; }
+function girdi(id, etiket, deger, tip, ek){ return '<div class="fg"><label class="fl" for="'+id+'">'+etiket+'</label><input class="fi" id="'+id+'" type="'+(tip||'text')+'" value="'+esc(deger==null?'':deger)+'"'+(ek||'')+'></div>'; }
+function deger(id){ var e=$(id); return e?e.value.trim():''; }
+function silOnay(baslik, fn){
+  modalAc('<div class="mb">Silinsin mi?</div><p style="line-height:1.6;margin-bottom:6px">'+esc(baslik)+'</p><p class="ipucu">Bu işlem geri alınamaz.</p>'+
+    '<div class="m-islem"><button class="btn btn-d" onclick="'+fn+'">Sil</button><button class="btn btn-g" onclick="modalKapat()">Vazgeç</button></div>');
+}
+function karar2sinif(k){ return KARAR_SINIF[k]||''; }
+function rulmanKodu(s){ var m=String(s||'').match(/\b(6[0-3]\d{2})\b/); return m && BEARINGS[m[1]] ? m[1] : ''; }
+
+// ═══════════════ POCKETBASE ═══════════════
+function api(method, path, body, ozelToken){
+  var opt={ method:method, headers:{} }, t=ozelToken||token();
+  if(t) opt.headers.Authorization=t;
+  if(body instanceof FormData) opt.body=body;
+  else if(body!==undefined){ opt.headers['Content-Type']='application/json'; opt.body=JSON.stringify(body); }
+  var ac=window.AbortController?new AbortController():null, sure=null;
+  if(ac){ opt.signal=ac.signal; sure=setTimeout(function(){ ac.abort(); }, method==='GET'?20000:60000); }
+  return fetch(pbUrl()+path, opt).then(function(r){
+    clearTimeout(sure);
+    return r.text().then(function(txt){
+      var j=null; try{ j=txt?JSON.parse(txt):null; }catch(e){}
+      if(!r.ok){
+        var m=(j&&j.message)||('HTTP '+r.status);
+        if(j&&j.data&&Object.keys(j.data).length) m+=' — '+Object.keys(j.data).map(function(k){ return k+': '+((j.data[k]&&j.data[k].message)||''); }).join(', ');
+        var e=new Error(m); e.status=r.status; throw e;
+      }
+      return j;
+    });
+  }, function(){ clearTimeout(sure); var e=new Error('Sunucuya ulaşılamadı (internet / Tailscale bağlantısı yok)'); e.status=0; throw e; });
+}
+function tumu(coll, filtre, sirala, alanlar){
+  var out=[];
+  function sayfa(n){
+    return api('GET','/api/collections/'+coll+'/records?perPage=500&skipTotal=1&page='+n+
+      (filtre?'&filter='+encodeURIComponent(filtre):'')+(sirala?'&sort='+sirala:'')+(alanlar?'&fields='+alanlar:''))
+      .then(function(j){ var it=(j&&j.items)||[]; out=out.concat(it); return it.length===500?sayfa(n+1):out; });
+  }
+  return sayfa(1);
+}
+function koleksiyonYok(e){ if(e && e.status===404){ KURULUM_TAMAM=false; return true; } return false; }
+function hataGoster(e){
+  if(e.status===401||e.status===403){ ls('titresim_pb_token',null); ls('bakim_pb_token',null); tost('Oturum doldu, tekrar giriş yapın','hata'); git('giris',{},false,true); return; }
+  tost(e.message,'hata');
+}
+function kurulumUyarisi(){
+  return KURULUM_TAMAM===false ? '<div class="uyari">&#9888; Titreşim tablosu NAS\'ta henüz açılmamış. Bir kez <b>Ayarlar → Kurulum</b> bölümünden admin hesabıyla kurulum yapın.</div>' : '';
+}
+
+// ═══════════════ BEKLEYEN ÖLÇÜMLER (internet yokken telefonda tutulur) ═══════════════
+var IDB=null;
+function veritabani(){
+  if(IDB) return IDB;
+  IDB=new Promise(function(ok,no){
+    var r=indexedDB.open('titresim',1);
+    r.onupgradeneeded=function(){ r.result.createObjectStore('bekleyen',{ keyPath:'qid', autoIncrement:true }); };
+    r.onsuccess=function(){ ok(r.result); }; r.onerror=function(){ IDB=null; no(r.error); };
+  });
+  return IDB;
+}
+function idb(mod, fn){
+  return veritabani().then(function(d){ return new Promise(function(ok,no){
+    var tx=d.transaction('bekleyen',mod), istek=fn(tx.objectStore('bekleyen'));
+    tx.oncomplete=function(){ ok(istek&&'result' in istek?istek.result:undefined); };
+    tx.onerror=function(){ no(tx.error); };
+  }); });
+}
+function bekleyenler(){ return idb('readonly',function(s){ return s.getAll(); }).catch(function(){ return []; }); }
+function bekleyenRozet(){ bekleyenler().then(function(l){ var b=$('bekBtn'); b.style.display=l.length?'inline-block':'none'; b.textContent=l.length+' gönderilmedi'; }); }
+function bekleyenGonder(){
+  bekleyenler().then(function(l){
+    if(!l.length) return;
+    var n=0;
+    return l.reduce(function(p, k){ return p.then(function(){
+      return olcumGonder(k.kayit).then(function(){ n++; return idb('readwrite',function(s){ return s.delete(k.qid); }); });
+    }); }, Promise.resolve()).then(function(){ tost(n+' ölçüm gönderildi','iyi'); }, function(e){ tost('Gönderilemedi: '+e.message,'hata'); });
+  }).then(function(){ bekleyenRozet(); if(GORUNUM.v==='tagDetay') ciz(GORUNUM); });
+}
+window.addEventListener('online', bekleyenGonder);
+
+// ═══════════════ GEZİNME ═══════════════
+var GORUNUM={ v:null, p:{} }, GORUNUMLER={};
+function git(v, p, ekle, kok){
+  var st={ v:v, p:p||{} };
+  if(ekle===false||kok) history.replaceState(st,''); else history.pushState(st,'');
+  ciz(st);
+}
+window.addEventListener('popstate', function(e){ ciz(e.state||{ v:token()?'uniteListe':'giris', p:{} }); });
+function ciz(st){
+  modalKapat(); GORUNUM=st;
+  if(!token() && st.v!=='giris' && st.v!=='ayar' && !(st.v==='sonuc' && st.p.test)){ st={ v:'giris', p:{} }; GORUNUM=st; }
+  $('geri').style.display = (st.v==='uniteListe'||st.v==='giris') ? 'none' : 'inline-block';
+  $('alt').style.display = st.v==='giris' ? 'none' : 'grid';
+  $('nMot').className = /^(unite|tag|sonuc)/.test(st.v) ? 'aktif' : '';
+  $('nAyar').className = st.v==='ayar' ? 'aktif' : '';
+  $('icerik').innerHTML='<div class="bos">Yükleniyor…</div>';
+  try{ (GORUNUMLER[st.v]||GORUNUMLER.uniteListe)(st.p); }catch(e){ console.error(e); $('icerik').innerHTML='<div class="kart">Hata: '+esc(e.message)+'</div>'; }
+}
+function baslik(t){ $('baslik').textContent=t; document.title=t+' · Titreşim'; }
+function yaz(html){ $('icerik').innerHTML=html; }
+function pDegis(k, v){ GORUNUM.p[k]=v; history.replaceState(GORUNUM,''); ciz(GORUNUM); }
+
+// ═══════════════ GİRİŞ / AYARLAR / KURULUM ═══════════════
+GORUNUMLER.giris=function(){
+  baslik('Titreşim');
+  yaz('<div class="kart"><div class="kh">PocketBase girişi</div>'+
+    '<p class="ipucu" style="margin-bottom:10px">Termal Takip ve Bakım Takip\'te kullandığın <b>users</b> hesabıyla gir. Şifre cihazda saklanmaz.</p>'+
+    girdi('gUrl','NAS adresi',pbUrl(),'url')+girdi('gMail','E-posta','','email',' autocomplete="username"')+
+    girdi('gSifre','Şifre','','password',' autocomplete="current-password"')+
+    '<button class="btn btn-p btn-t" id="gBtn" onclick="girisYap()">Giriş yap</button></div>');
+};
+function girisYap(){
+  var url=deger('gUrl').replace(/\/+$/,'');
+  if(!/^https:\/\//.test(url)){ tost('Adres https:// ile başlamalı','hata'); return; }
+  ls('titresim_pb_url', url); $('gBtn').disabled=true;
+  api('POST','/api/collections/users/auth-with-password',{ identity:deger('gMail'), password:$('gSifre').value })
+    .then(function(j){ ls('titresim_pb_token', j.token); tost('Giriş tamam','iyi'); hedefVeyaAna(); })
+    .catch(function(e){ $('gBtn').disabled=false; tost('Giriş başarısız: '+e.message,'hata'); });
+}
+function cikisYap(){ ls('titresim_pb_token',null); git('giris',{},false,true); }
+GORUNUMLER.ayar=function(){
+  baslik('Ayarlar');
+  var sec=Object.keys(TEST_SCENARIOS).map(function(k){ return '<option value="'+k+'">'+esc(TEST_SCENARIOS[k].label)+'</option>'; }).join('');
+  yaz('<div class="kart"><div class="kh">Bağlantı</div><dl><dt>Adres</dt><dd>'+esc(pbUrl())+'</dd><dt>Oturum</dt><dd>'+(token()?'<span style="color:var(--green)">açık</span>':'kapalı')+'</dd><dt>Sürüm</dt><dd>'+APP_SURUM+'</dd></dl>'+
+    (token()?'<button class="btn btn-d btn-t" style="margin-top:12px" onclick="cikisYap()">Çıkış yap</button>':'')+'</div>'+
+    '<div class="kart"><div class="kh">Sensör kuralı</div><p style="line-height:1.6">Sensör motor <b>gövdesine</b> takılır ve üzerindeki <b>X oku mil yönüne</b> bakar (yatay motorda yatay, dik motorda dikey). Z her zaman radyaldir. Program eksenel ekseni X kabul eder.</p></div>'+
+    '<div class="kart"><div class="kh">Doğrulama (sensörsüz)</div><p class="ipucu" style="margin-bottom:8px">Cevabı bilinen yapay arıza sinyalleri. NAS\'a hiçbir şey kaydedilmez.</p>'+
+    '<div class="iki"><select class="fi" id="testSec">'+sec+'</select><button class="btn btn-g" onclick="git(\'sonuc\',{test:$(\'testSec\').value})">Test sinyali</button></div>'+
+    '<button class="btn btn-g btn-t" style="margin-top:8px" onclick="ozTest()">Öz-test (tüm senaryolar)</button><div class="log" id="ozLog" style="display:none"></div></div>'+
+    '<div class="kart"><div class="kh">Kurulum (bir kez)</div>'+
+    '<p style="line-height:1.6;margin-bottom:8px">NAS\'ta <b>'+KOLEKSIYON+'</b> tablosunu açar ve <b>tagler</b> tablosuna <b>titresim_devir</b>, <b>titresim_kutup</b>, <b>titresim_temel</b> alanlarını ekler. Mevcut kayıtlara dokunmaz; tekrar çalıştırmak sorun yaratmaz.</p>'+
+    '<p class="ipucu" style="margin-bottom:10px">PocketBase <b>admin (superuser)</b> bilgileriyle çalışır; yalnızca bu işlem için kullanılır, saklanmaz.</p>'+
+    girdi('kMail','Admin e-posta','','email',' autocomplete="off"')+girdi('kSifre','Admin şifre','','password',' autocomplete="off"')+
+    '<button class="btn btn-p btn-t" id="kBtn" onclick="kurulumYap()">Kurulumu çalıştır</button><div class="log" id="kLog" style="display:none"></div></div>');
+};
+function ozTest(){
+  var log=$('ozLog'); log.style.display='block'; log.textContent='Çalışıyor…';
+  setTimeout(function(){
+    var r=selfTest(), n=r.filter(function(x){ return x.ok; }).length;
+    log.textContent=n+'/'+r.length+' geçti\n'+r.map(function(x){ return (x.ok?'✓ ':'✗ ')+x.label+(x.ok?'':' — eksik: '+x.missing.join(',')+' fazla: '+x.extra.join(',')); }).join('\n');
+  }, 30);
+}
+function kurulumYap(){
+  var log=$('kLog'); log.style.display='block'; log.textContent=''; $('kBtn').disabled=true;
+  function yazLog(m){ log.textContent+=m+'\n'; }
+  var at='';
+  function a(method, path, body){ return api(method, path, body, at); }
+  function getir(ad){ return a('GET','/api/collections/'+encodeURIComponent(ad)).catch(function(e){ if(e.status===404) return null; throw e; }); }
+  yazLog('Admin girişi…');
+  api('POST','/api/collections/_superusers/auth-with-password',{ identity:deger('kMail'), password:$('kSifre').value })
+  .then(function(j){
+    if(!j||!j.token) throw new Error('Admin girişi başarısız');
+    at=j.token; $('kSifre').value=''; yazLog('✓ Admin girişi tamam');
+    return getir('tagler');
+  }).then(function(tag){
+    if(!tag) throw new Error('tagler tablosu yok. Önce ortak şemanın içe aktarılmış olması gerekiyor.');
+    var var_={}; (tag.fields||[]).forEach(function(f){ var_[f.name]=1; });
+    var yeni=[{ name:'titresim_devir', type:'number', min:0 },{ name:'titresim_kutup', type:'number', onlyInt:true, min:0 },
+      { name:'titresim_temel', type:'select', maxSelect:1, values:['Rijit','Esnek'] }].filter(function(f){ return !var_[f.name]; });
+    var p=yeni.length ? a('PATCH','/api/collections/tagler',{ fields:(tag.fields||[]).concat(yeni) }).then(function(){ yazLog('+ tagler: '+yeni.map(function(f){ return f.name; }).join(', ')+' eklendi'); })
+      : Promise.resolve(yazLog('✓ tagler alanları zaten var'));
+    return p.then(function(){ return getir(KOLEKSIYON); }).then(function(c){
+      var qr=var_.qr_token ? AUTH+' || (tag.qr_token != "" && tag.qr_token = @request.headers.x_qr_token)' : AUTH;
+      if(c){ yazLog('✓ '+KOLEKSIYON+' zaten var'); return; }
+      return a('POST','/api/collections',{ name:KOLEKSIYON, type:'base', listRule:qr, viewRule:qr, createRule:AUTH, updateRule:AUTH, deleteRule:AUTH,
+        fields:[{ name:'tag', type:'relation', required:false, collectionId:tag.id, cascadeDelete:false, maxSelect:1 },
+          { name:'unite_ad', type:'text', max:100 },{ name:'tag_ad', type:'text', max:100 },
+          { name:'nokta', type:'select', required:true, maxSelect:1, values:['Ön','Arka'] },
+          { name:'tarih', type:'date', required:true },
+          { name:'devir', type:'number', min:0 },{ name:'kutup', type:'number', min:0 },{ name:'surucu_hz', type:'number', min:0 },
+          { name:'temel', type:'text', max:20 },{ name:'rulman', type:'text', max:40 },{ name:'eksenel', type:'text', max:2 },
+          { name:'fs', type:'number', min:0 },{ name:'olcek', type:'number', min:0 },{ name:'sensor_ayar', type:'text', max:300 },
+          { name:'ham', type:'file', maxSelect:1, maxSize:3145728, mimeTypes:['application/json'], protected:true },
+          { name:'sonuc', type:'json', maxSize:200000 },
+          { name:'karar', type:'select', maxSelect:1, values:KARAR_SIRA },{ name:'v_max', type:'number' },
+          { name:'aciklama', type:'text', max:2000 },
+          { name:'created', type:'autodate', onCreate:true, onUpdate:false },{ name:'updated', type:'autodate', onCreate:true, onUpdate:true }],
+        indexes:['CREATE INDEX idx_titresim_tag ON '+KOLEKSIYON+' (tag, tarih)','CREATE INDEX idx_titresim_ad ON '+KOLEKSIYON+' (unite_ad, tag_ad)'] })
+        .then(function(){ yazLog('+ '+KOLEKSIYON+' açıldı'); });
+    });
+  }).then(function(){ KURULUM_TAMAM=true; yazLog('\nKurulum tamam.'); tost('Kurulum tamam','iyi'); })
+  .catch(function(e){ yazLog('✗ Hata: '+e.message); tost(e.message,'hata'); })
+  .then(function(){ $('kBtn').disabled=false; });
+}
+
+// ═══════════════ ÜNİTE / MOTOR LİSTESİ ═══════════════
+GORUNUMLER.uniteListe=function(){
+  baslik('Titreşim');
+  Promise.all([tumu('uniteler','','sira,ad'), tumu('tagler','','','id,unite')]).then(function(r){
+    var say={}; r[1].forEach(function(t){ say[t.unite]=(say[t.unite]||0)+1; });
+    var h='';
+    if(!r[0].length) h+='<div class="kart bos">Ünite yok. Üniteler ve tagler Termal Takip\'ten yönetilir.</div>';
+    r[0].forEach(function(u){
+      h+='<div class="liste-oge" onclick="git(\'tagListe\',{id:\''+u.id+'\',ad:'+js(u.ad)+'})"><div class="ana"><div class="ad">'+esc(u.ad)+'</div><div class="acik">'+(say[u.id]||0)+' motor</div></div><div class="ok-sag">&#8250;</div></div>';
+    });
+    yaz(h);
+  }).catch(function(e){ hataGoster(e); yaz('<div class="kart bos">Üniteler alınamadı.<br>'+esc(e.message)+'</div>'); });
+};
+function sonOlcumler(liste){ // tag adı → { nokta → son kayıt }
+  var s={}; liste.forEach(function(o){ var k=o.tag||o.tag_ad; s[k]=s[k]||{}; if(!s[k][o.nokta]) s[k][o.nokta]=o; }); return s;
+}
+function enKotu(o){ var k='iyi', v=null, n=null; Object.keys(o||{}).forEach(function(nk){ var x=o[nk]; if(KARAR_SIRA.indexOf(x.karar)>KARAR_SIRA.indexOf(k)){ k=x.karar; n=nk; } if(v==null||x.v_max>v) v=x.v_max; }); return { karar:k, v:v, nokta:n }; }
+GORUNUMLER.tagListe=function(p){
+  baslik(p.ad||'Motorlar');
+  Promise.all([
+    tumu('tagler','unite='+q(p.id),'sira,ad','id,ad,kw'),
+    tumu(KOLEKSIYON,'unite_ad='+q(p.ad||''),'-tarih','id,tag,tag_ad,nokta,tarih,karar,v_max').catch(function(e){ if(koleksiyonYok(e)) return []; throw e; })
+  ]).then(function(r){
+    if(GORUNUM.v!=='tagListe'||GORUNUM.p.id!==p.id) return;
+    var son=sonOlcumler(r[1]);
+    var satir=function(t){
+      var s=son[t.id]||son[t.ad], e=enKotu(s), tarih=s?Object.keys(s).map(function(k){ return s[k].tarih; }).sort().pop():'';
+      return { t:t, e:e, tarih:tarih, var_:!!s };
+    };
+    var hepsi=r[0].map(satir);
+    var sorunlu=hepsi.filter(function(x){ return x.e.karar==='uyari'||x.e.karar==='alarm'; })
+      .sort(function(a,b){ return KARAR_SIRA.indexOf(b.e.karar)-KARAR_SIRA.indexOf(a.e.karar); });
+    var oge=function(x){
+      return '<div class="liste-oge tag-oge" data-ad="'+esc(x.t.ad.toLocaleLowerCase('tr-TR'))+'" onclick="git(\'tagDetay\',{id:\''+x.t.id+'\',unite:'+js(p.ad)+'})">'+
+        '<span class="nokta '+(x.var_?karar2sinif(x.e.karar):'')+'"></span><div class="ana"><div class="ad">'+esc(x.t.ad)+'</div><div class="acik">'+
+        (x.var_ ? esc(KARAR_YAZI[x.e.karar]+' · '+sayiYaz(x.e.v,2)+' mm/s · '+kisaTarih(x.tarih)) : 'Titreşim ölçümü yok')+'</div></div><div class="ok-sag">&#8250;</div></div>';
+    };
+    var h=kurulumUyarisi();
+    if(sorunlu.length) h+='<div class="kart sorunlu"><div class="kh" style="color:var(--orange)">Sorunlu motorlar · '+sorunlu.length+'</div>'+sorunlu.map(oge).join('')+'</div>';
+    h+='<input class="fi ara" id="tagAra" placeholder="Motor ara…" oninput="tagSuz(this.value)">';
+    if(!r[0].length) h+='<div class="kart bos">Bu ünitede motor yok.</div>';
+    h+='<div id="tagKutu">'+hepsi.map(oge).join('')+'</div>';
+    yaz(h);
+  }).catch(function(e){ hataGoster(e); yaz('<div class="kart bos">Motorlar alınamadı.<br>'+esc(e.message)+'</div>'); });
+};
+function tagSuz(s){ s=s.trim().toLocaleLowerCase('tr-TR'); Array.prototype.forEach.call(document.querySelectorAll('#tagKutu .tag-oge'),function(e){ e.style.display=!s||e.dataset.ad.indexOf(s)>=0?'':'none'; }); }
+
+// ═══════════════ MOTOR EKRANI ═══════════════
+var TAG=null; // { t, unite, olcumler, sicaklik, yaglama }
+function tagDevir(t){ return dolu(t.titresim_devir) ? Number(t.titresim_devir) : (sayi(String(t.motor_devir||'').match(/\d+([.,]\d+)?/)||'') || null); }
+GORUNUMLER.tagDetay=function(p){
+  var nokta=p.nokta||'Ön';
+  api('GET','/api/collections/tagler/records/'+p.id+'?expand=unite').then(function(t){
+    if(!p.unite) p.unite=(t.expand&&t.expand.unite&&t.expand.unite.ad)||'';
+    return Promise.all([
+      tumu(KOLEKSIYON,'tag='+q(t.id),'-tarih','id,nokta,tarih,karar,v_max,sonuc,devir').catch(function(e){ if(koleksiyonYok(e)) return []; throw e; }),
+      api('GET','/api/collections/sicaklik_olcumleri/records?perPage=2&skipTotal=1&sort=-olcum_tarihi&filter='+encodeURIComponent('tag='+q(t.id))).then(function(j){ return j.items||[]; }).catch(function(){ return []; }),
+      api('GET','/api/collections/motor_bakim/records?perPage=1&skipTotal=1&sort=-tarih&filter='+encodeURIComponent('tag='+q(t.id)+' && tur="Yağlama"')).then(function(j){ return (j.items||[])[0]; }).catch(function(){ return null; })
+    ]).then(function(r){ return { t:t, olcumler:r[0], sicaklik:r[1], yaglama:r[2] }; });
+  }).then(function(d){
+    if(GORUNUM.v!=='tagDetay'||GORUNUM.p.id!==p.id) return;
+    TAG={ t:d.t, unite:p.unite, olcumler:d.olcumler, sicaklik:d.sicaklik, yaglama:d.yaglama };
+    var t=d.t; baslik(t.ad);
+    var alanVar='titresim_kutup' in t;
+    var devir=tagDevir(t), rul=nokta==='Ön'?t.rulman_on:t.rulman_arka;
+    var eksik=[!devir&&'devir', !dolu(t.titresim_kutup)&&'kutup', !t.titresim_temel&&'temel', !dolu(t.kw)&&'güç'].filter(Boolean);
+    var h=kurulumUyarisi()+(!alanVar&&KURULUM_TAMAM!==false?'<div class="uyari">&#9888; Tag\'de titreşim alanları yok. <b>Ayarlar → Kurulum</b> bir kez çalıştırılmalı.</div>':'');
+    h+='<div class="kart"><div class="kh-satir"><span class="kh">Motor bilgisi</span><button class="btn btn-g btn-k" onclick="motorBilgiForm()">Düzenle</button></div>'+
+      '<div class="bilgi3">'+[['GÜÇ',dolu(t.kw)?sayiYaz(t.kw)+' kW':'—'],['DEVİR',devir?sayiYaz(devir,0)+' rpm':'—'],['KUTUP',dolu(t.titresim_kutup)?t.titresim_kutup:'—'],
+        ['TEMEL',t.titresim_temel||'—'],['RULMAN ÖN',t.rulman_on||'—'],['RULMAN ARKA',t.rulman_arka||'—']].map(function(x){ return '<div><div class="fl">'+x[0]+'</div><b>'+esc(x[1])+'</b></div>'; }).join('')+'</div>'+
+      (eksik.length?'<p class="ipucu" style="color:var(--yellow)">Eksik: '+eksik.join(', ')+' — analiz için bir kez girin.</p>':'')+'</div>';
+    h+='<div class="secici">'+['Ön','Arka'].map(function(n){ return '<button class="'+(n===nokta?'aktif':'')+'" onclick="pDegis(\'nokta\',\''+n+'\')">'+n.toUpperCase()+'</button>'; }).join('')+'</div>';
+    h+='<div class="iki"><div class="fg"><label class="fl" for="oDevir">Bu ölçümde devir</label><input class="fi" id="oDevir" inputmode="decimal" value="'+esc(devir||'')+'" oninput="devirDegisti()"></div>'+
+      '<div class="fg"><label class="fl" for="oFe">Sürücü frekansı Hz (ops.)</label><input class="fi" id="oFe" inputmode="decimal" placeholder="panelden"></div></div>'+
+      '<label class="onay" id="devirKaydetKutu" style="display:none"><input type="checkbox" id="devirKaydet"> Yeni devri motora da kaydet</label>';
+    h+='<div id="olcumAlani">'+olcumDugmesi(nokta, rul)+'</div>';
+    var nl=d.olcumler.filter(function(o){ return o.nokta===nokta; });
+    var s=nl[0];
+    if(s){
+      var oz=s.sonuc||{}, ax=oz.axes||{};
+      h+='<div class="kart"><div class="kh-satir"><span class="kh">Son durum · '+esc(nokta)+'</span><span class="rozet '+karar2sinif(s.karar)+'">'+esc(KARAR_YAZI[s.karar]||'')+'</span></div>'+
+        '<div class="ipucu" style="margin-top:0">'+esc(tarihSaatYaz(s.tarih))+(oz.ozet?' · '+esc(oz.ozet):'')+'</div>'+
+        '<div class="bilgi3" style="margin-top:8px">'+['X','Y','Z'].filter(function(a){ return ax[a]; }).map(function(a){
+          return '<div class="eksen-kutu"><div class="fl">'+a+' '+(a===EKSENEL?'eksenel':'radyal')+'</div><b class="z'+(ax[a].zone||'')+'">'+sayiYaz(ax[a].v,2)+'</b><div class="fl">mm/s'+(ax[a].zone?' · '+ax[a].zone:'')+'</div></div>'; }).join('')+'</div>'+
+        (nl.length>1?'<div class="fl" style="margin-top:10px">En yüksek hız · son '+Math.min(nl.length,10)+' ölçüm</div>'+kivilcim(nl.slice(0,10).reverse()):'')+
+        '<button class="btn btn-g btn-t" style="margin-top:10px" onclick="git(\'sonuc\',{id:\''+s.id+'\'})">Son ölçümü aç</button></div>';
+    }
+    var sic=d.sicaklik[0];
+    if(sic||d.yaglama){
+      var dt=sic&&dolu(sic.ortam)?sic.sicaklik-sic.ortam:null, dt0=d.sicaklik[1]&&dolu(d.sicaklik[1].ortam)?d.sicaklik[1].sicaklik-d.sicaklik[1].ortam:null;
+      h+='<div class="kart ortak">'+(sic?'<div><b>Termal Takip:</b> '+sayiYaz(sic.sicaklik)+' °C'+(dt!=null?' · ΔT '+sayiYaz(dt)+' K'+(dt0!=null?' ('+(dt-dt0>=0?'+':'')+sayiYaz(dt-dt0)+')':''):'')+' · '+esc(kisaTarih(sic.olcum_tarihi))+'</div>':'')+
+        (d.yaglama?'<div class="ipucu" style="margin-top:3px">Bakım: son yağlama '+esc(tarihYaz(d.yaglama.tarih))+'</div>':'')+'</div>';
+    }
+    h+='<div class="kart"><div class="kh">Ölçüm geçmişi · '+esc(nokta)+' ('+nl.length+')</div>'+(nl.length?nl.map(function(o){
+      return '<div class="gecmis" onclick="git(\'sonuc\',{id:\''+o.id+'\'})"><span class="nokta '+karar2sinif(o.karar)+'"></span><span class="tarih">'+esc(tarihSaatYaz(o.tarih))+'</span><span class="sag">'+sayiYaz(o.v_max,2)+' mm/s</span><span class="ok-sag">&#8250;</span></div>';
+    }).join(''):'<div class="bos">Henüz ölçüm yok.</div>')+'</div>';
+    h+='<a class="ipucu" style="display:block;text-align:center;color:var(--mid)" href="'+BAKIM_URL+'">Bakım Takip\'i aç &#8599;</a>';
+    yaz(h);
+  }).catch(function(e){ hataGoster(e); yaz('<div class="kart bos">Motor açılamadı.<br>'+esc(e.message)+'</div>'); });
+};
+function devirDegisti(){ var t=TAG&&TAG.t; if(!t) return; var v=sayi(deger('oDevir')); $('devirKaydetKutu').style.display = v && v!==tagDevir(t) ? 'flex' : 'none'; }
+function kivilcim(l){
+  var W=320, H=48, vs=l.map(function(o){ return o.v_max||0; }), mx=Math.max.apply(null, vs.concat([0.1]))*1.15;
+  var pts=vs.map(function(v,i){ return (6+i*(W-12)/Math.max(1,vs.length-1)).toFixed(1)+','+(H-4-v/mx*(H-8)).toFixed(1); });
+  var son=pts[pts.length-1].split(',');
+  return '<svg class="kivilcim" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Son ölçümlerde en yüksek hız: '+vs.map(function(v){ return sayiYaz(v,1); }).join(', ')+' mm/s"><polyline points="'+pts.join(' ')+'" fill="none" stroke="var(--accent)" stroke-width="2"/><circle cx="'+son[0]+'" cy="'+son[1]+'" r="3.5" fill="var(--accent)"/></svg>';
+}
+function motorBilgiForm(){
+  var t=TAG.t;
+  modalAc('<div class="mb">Motor bilgisi</div>'+
+    girdi('mDevir','Çalışma devri (rpm)',tagDevir(t)||'','text',' inputmode="decimal"')+
+    '<div class="iki"><div class="fg"><label class="fl" for="mKutup">Kutup sayısı</label><select class="fi" id="mKutup"><option value="">—</option>'+[2,4,6,8,10,12].map(function(k){ return '<option'+(Number(t.titresim_kutup)===k?' selected':'')+'>'+k+'</option>'; }).join('')+'</select></div>'+
+    '<div class="fg"><label class="fl" for="mTemel">Temel</label><select class="fi" id="mTemel"><option value="">—</option>'+['Rijit','Esnek'].map(function(k){ return '<option'+(t.titresim_temel===k?' selected':'')+'>'+k+'</option>'; }).join('')+'</select></div></div>'+
+    girdi('mKw','Güç (kW)',dolu(t.kw)?t.kw:'','text',' inputmode="decimal"')+
+    '<p class="ipucu">Rulman kodları ve diğer motor etiket bilgileri Bakım Takip\'ten girilir.</p>'+
+    '<div class="m-islem"><button class="btn btn-p" id="kaydetBtn" onclick="motorBilgiKaydet()">Kaydet</button><button class="btn btn-g" onclick="modalKapat()">İptal</button></div>');
+}
+function motorBilgiKaydet(){
+  var b={ titresim_devir:sayi(deger('mDevir'))||0, titresim_kutup:sayi(deger('mKutup'))||0, titresim_temel:deger('mTemel'), kw:sayi(deger('mKw'))||0 };
+  $('kaydetBtn').disabled=true;
+  api('PATCH','/api/collections/tagler/records/'+TAG.t.id, b).then(function(){ tost('Kaydedildi','iyi'); modalKapat(); ciz(GORUNUM); })
+    .catch(function(e){ $('kaydetBtn').disabled=false; hataGoster(e); });
+}
+
+// ═══════════════ ÖLÇÜM (WS300 BLE) ═══════════════
+var BASE = '-5b49-42cb-9683-3a68b834786f';
+var SVC_CONFIG = '90829500'+BASE, CHR_CONFIG = '90829501'+BASE, SVC_TRIGGER = '90829700'+BASE, CHR_TRIGGER = '90829703'+BASE, SVC_DATA = '90829600'+BASE;
+var CHAR_MAP = {};
+CHAR_MAP['90829601'+BASE]={ axis:'Z', role:'data' }; CHAR_MAP['90829603'+BASE]={ axis:'Z', role:'count' };
+CHAR_MAP['90829604'+BASE]={ axis:'X', role:'data' }; CHAR_MAP['90829605'+BASE]={ axis:'X', role:'count' };
+CHAR_MAP['90829606'+BASE]={ axis:'Y', role:'data' }; CHAR_MAP['90829607'+BASE]={ axis:'Y', role:'count' };
+var CONFIG_BYTES = new Uint8Array([0,1,4,0,0,50,0,0]), TRIGGER_BYTES = new Uint8Array([1]);
+var BLE={ device:null, server:null, olcuyor:false, chars:[], buf:null, expected:null, last:null, tetik:false, iptal:null };
+function bleBagli(){ return !!(BLE.server && BLE.server.connected); }
+function olcumDugmesi(nokta, rul){
+  if(!navigator.bluetooth) return '<div class="uyari">Bu tarayıcıda Bluetooth yok. Android\'de Chrome ile açın.</div>';
+  if(!bleBagli()) return '<button class="btn btn-g btn-t buyuk" onclick="bleBaglan()">SENSÖRE BAĞLAN</button>';
+  return '<button class="btn btn-p btn-t buyuk" id="olcBtn" onclick="olcumAl()"'+(BLE.olcuyor?' disabled':'')+'>'+(BLE.olcuyor?'ÖLÇÜLÜYOR… <span id="olcYuzde"></span>':'ÖLÇÜM AL')+
+    '<small>'+esc((BLE.device&&BLE.device.name)||'WS300')+' bağlı · '+esc(nokta)+(rulmanKodu(rul)?' · '+rulmanKodu(rul):'')+'</small></button>';
+}
+function olcumAlaniYenile(){ var e=$('olcumAlani'); if(e&&TAG){ var n=GORUNUM.p.nokta||'Ön'; e.innerHTML=olcumDugmesi(n, n==='Ön'?TAG.t.rulman_on:TAG.t.rulman_arka); } }
+function yazKarakter(ch, b){ return ch.writeValueWithoutResponse ? ch.writeValueWithoutResponse(b) : ch.writeValue(b); }
+function bleBaglan(){
+  navigator.bluetooth.requestDevice({ filters:[{ namePrefix:'CTC' },{ namePrefix:'WS300' },{ services:[SVC_DATA] }], optionalServices:[SVC_CONFIG, SVC_TRIGGER, SVC_DATA] })
+  .then(function(d){
+    BLE.device=d;
+    d.addEventListener('gattserverdisconnected', function(){ BLE.chars=[]; if(BLE.iptal) BLE.iptal(new Error('Ölçüm sırasında bağlantı koptu')); tost('Sensör bağlantısı koptu','uyar'); olcumAlaniYenile(); });
+    return d.gatt.connect();
+  }).then(function(s){ BLE.server=s; tost('Sensör bağlandı','iyi'); olcumAlaniYenile(); })
+  .catch(function(e){ if(e.name!=='NotFoundError') tost('Bağlantı hatası: '+e.message,'hata'); });
+}
+function bildirimTemizle(){
+  return Promise.all(BLE.chars.map(function(ch){ ch.removeEventListener('characteristicvaluechanged', bildirim); return ch.stopNotifications().catch(function(){}); })).then(function(){ BLE.chars=[]; });
+}
+function bildirim(ev){
+  var info=CHAR_MAP[ev.target.uuid]; if(!info||!BLE.tetik) return;
+  var dv=ev.target.value;
+  if(info.role==='count'){ var v=dv.getInt8(0); BLE.expected[info.axis]=v<0?256+v:v; return; }
+  var seq=dv.getUint16(0,true); if(BLE.buf[info.axis].has(seq)) return;
+  BLE.buf[info.axis].set(seq, new Uint8Array(dv.buffer.slice(dv.byteOffset+2, dv.byteOffset+dv.byteLength)));
+  BLE.last[info.axis]=Date.now();
+  var y=$('olcYuzde'); if(y) y.textContent='%'+Math.min(100, Math.round((BLE.buf.X.size+BLE.buf.Y.size+BLE.buf.Z.size)/318*100));
+}
+function bitisBekle(ms){
+  return new Promise(function(ok,no){
+    var t0=Date.now(), iv=setInterval(function(){
+      var bitti=['X','Y','Z'].every(function(a){ return BLE.expected[a]!=null && BLE.buf[a].size>=BLE.expected[a]+1 && Date.now()-BLE.last[a]>=250; });
+      if(bitti){ clearInterval(iv); BLE.iptal=null; ok(); }
+      else if(Date.now()-t0>ms){ clearInterval(iv); BLE.iptal=null; no(new Error('Zaman aşımı — ölçümü tekrarlayın')); }
+    },100);
+    BLE.iptal=function(e){ clearInterval(iv); BLE.iptal=null; no(e); };
+  });
+}
+function hex(dv){ return Array.prototype.map.call(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), function(b){ return (b<16?'0':'')+b.toString(16); }).join(' '); }
+function sensordenOku(){
+  var cfg, fs=FS_DEFAULT, ayar='';
+  BLE.buf={ X:new Map(), Y:new Map(), Z:new Map() }; BLE.expected={ X:null, Y:null, Z:null }; BLE.last={ X:0, Y:0, Z:0 }; BLE.tetik=false;
+  return bildirimTemizle().then(function(){ return BLE.server.getPrimaryService(SVC_CONFIG); }).then(function(s){ return s.getCharacteristic(CHR_CONFIG); })
+  .then(function(c){ cfg=c; return yazKarakter(cfg, CONFIG_BYTES); })
+  .then(function(){ return cfg.readValue().then(function(v){ ayar=hex(v); if(v.byteLength>=16){ var f=v.getUint16(14,true); if(f>=3000&&f<=20000) fs=f; } }, function(){}); })
+  .then(function(){ return BLE.server.getPrimaryService(SVC_DATA); })
+  .then(function(ds){ return Object.keys(CHAR_MAP).reduce(function(p,u){ return p.then(function(){ return ds.getCharacteristic(u).then(function(ch){ ch.addEventListener('characteristicvaluechanged', bildirim); BLE.chars.push(ch); return ch.startNotifications(); }); }); }, Promise.resolve()); })
+  .then(function(){ return BLE.server.getPrimaryService(SVC_TRIGGER); }).then(function(s){ return s.getCharacteristic(CHR_TRIGGER); })
+  .then(function(tr){ BLE.tetik=true; return yazKarakter(tr, TRIGGER_BYTES); })
+  .then(function(){ return bitisBekle(15000); }).then(bildirimTemizle)
+  .then(function(){
+    var raw={};
+    ['X','Y','Z'].forEach(function(a){
+      var seqs=Array.from(BLE.buf[a].keys()).sort(function(x,y){ return x-y; });
+      for(var i=1;i<seqs.length;i++) if(seqs[i]!==seqs[i-1]+1) throw new Error(a+': paket kaybı — ölçümü tekrarlayın');
+      var n=0; seqs.forEach(function(s){ n+=BLE.buf[a].get(s).length; });
+      var m=new Uint8Array(n), o=0; seqs.forEach(function(s){ m.set(BLE.buf[a].get(s), o); o+=BLE.buf[a].get(s).length; });
+      raw[a]=new Int16Array(m.buffer, 0, Math.floor(n/2)).slice();
+    });
+    return { raw:raw, fs:fs, ayar:ayar };
+  });
+}
+function i16b64(a){ var u=new Uint8Array(a.buffer, a.byteOffset, a.byteLength), s=''; for(var i=0;i<u.length;i+=0x8000) s+=String.fromCharCode.apply(null, u.subarray(i, i+0x8000)); return btoa(s); }
+function b64i16(b){ var s=atob(b), u=new Uint8Array(s.length); for(var i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return new Int16Array(u.buffer); }
+function rawG(raw){ var g={}; Object.keys(raw).forEach(function(a){ var r=raw[a], x=new Float64Array(r.length); for(var i=0;i<r.length;i++) x[i]=r[i]*SCALE_G_PER_LSB; g[a]=x; }); return g; }
+function gRaw(g){ var raw={}; Object.keys(g).forEach(function(a){ var x=g[a], r=new Int16Array(x.length); for(var i=0;i<x.length;i++) r[i]=Math.max(-32768, Math.min(32767, Math.round(x[i]/SCALE_G_PER_LSB))); raw[a]=r; }); return raw; }
+
+function baglamOlustur(t, nokta, devir, fe, fs){
+  return { fs:fs, rpm:devir||0, poles:Number(t.titresim_kutup)||4, feHz:fe||0, kw:Number(t.kw)||0,
+    foundation:t.titresim_temel==='Esnek'?'esnek':'rijit', bearing:rulmanKodu(nokta==='Ön'?t.rulman_on:t.rulman_arka), carrierHz:2000, axialAxis:EKSENEL };
+}
+// NAS'a yazılan kısa özet: trend, liste ve karşılaştırma bunu kullanır (ham veri ayrıca saklanır)
+function ozetCikar(r){
+  var ax={};
+  Object.keys(r.axes).forEach(function(a){ var x=r.axes[a];
+    ax[a]={ v:+x.vOverall.toFixed(3), zone:x.zone, g:+x.gRms.toFixed(4), hf:+x.hfRms.toFixed(4), crest:+x.crest.toFixed(2), kurt:+x.kurt.toFixed(2),
+      h:x.harm.slice(0,5).map(function(h){ return +h.rms.toFixed(3); }) }; });
+  var vmax=Math.max.apply(null, Object.keys(ax).map(function(a){ return ax[a].v; }));
+  var bul=r.findings.filter(function(f){ return f.level!=='bilgi'; }).map(function(f){ return f.title.replace(/ — [XYZ](, [XYZ])*$/,''); });
+  return { axes:ax, f1:+r.f1.toFixed(3), fe:r.fe?+r.fe.toFixed(2):null, iso:r.iso?r.iso.name:null, verdict:r.verdict, v_max:+vmax.toFixed(3),
+    bulgular:r.findings.map(function(f){ return { key:f.key, level:f.level, axis:f.axis }; }), ozet:bul.length?bul.slice(0,2).join(', '):'Belirgin bulgu yok' };
+}
+function olcumGonder(k){
+  var fd=new FormData();
+  Object.keys(k.alanlar).forEach(function(a){ fd.append(a, typeof k.alanlar[a]==='object'?JSON.stringify(k.alanlar[a]):k.alanlar[a]); });
+  fd.append('ham', new Blob([k.ham], { type:'application/json' }), 'ham.json');
+  return api('POST','/api/collections/'+KOLEKSIYON+'/records', fd);
+}
+var SONUC=null; // ekrandaki ölçüm: { rec, raw, fs, ctx, r, onceki, tag, nokta, test }
+function olcumAl(){
+  if(!bleBagli()||BLE.olcuyor||!TAG) return;
+  var t=TAG.t, nokta=GORUNUM.p.nokta||'Ön', devir=sayi(deger('oDevir')), fe=sayi(deger('oFe')), kaydetDevir=$('devirKaydet')&&$('devirKaydet').checked;
+  if(!devir){ tost('Devir girin','hata'); return; }
+  BLE.olcuyor=true; olcumAlaniYenile();
+  sensordenOku().then(function(o){
+    var q_=qualityCheck(o.raw), ctx=baglamOlustur(t, nokta, devir, fe, o.fs), r=analyzeMeasurement(rawG(o.raw), ctx), oz=ozetCikar(r);
+    var onceki=TAG.olcumler.filter(function(x){ return x.nokta===nokta; })[0]||null;
+    var alanlar={ tag:t.id, unite_ad:TAG.unite||'', tag_ad:t.ad, nokta:nokta, tarih:pbYaz(new Date()), devir:devir, kutup:ctx.poles, surucu_hz:fe||0,
+      temel:t.titresim_temel||'', rulman:ctx.bearing, eksenel:EKSENEL, fs:o.fs, olcek:SCALE_G_PER_LSB, sensor_ayar:o.ayar, sonuc:oz, karar:r.verdict, v_max:oz.v_max };
+    var ham=JSON.stringify({ format:'titresim-ham-v1', fs:o.fs, olcek:SCALE_G_PER_LSB, sensor_ayar:o.ayar, raw:{ X:i16b64(o.raw.X), Y:i16b64(o.raw.Y), Z:i16b64(o.raw.Z) } });
+    SONUC={ rec:null, raw:o.raw, fs:o.fs, ctx:ctx, r:r, oz:oz, onceki:onceki, tag:t, unite:TAG.unite, nokta:nokta, kalite:q_, kayit:'kaydediliyor' };
+    git('sonuc',{ yeni:1 });
+    var dv=kaydetDevir ? api('PATCH','/api/collections/tagler/records/'+t.id,{ titresim_devir:devir }).catch(function(){}) : Promise.resolve();
+    return dv.then(function(){ return olcumGonder({ alanlar:alanlar, ham:ham }); }).then(function(rec){
+      SONUC.rec=rec; SONUC.kayit='tamam'; tost('Ölçüm NAS\'a kaydedildi','iyi');
+    }, function(e){
+      SONUC.kayit='bekliyor';
+      return idb('readwrite',function(s){ return s.add({ kayit:{ alanlar:alanlar, ham:ham }, tarih:Date.now(), ad:t.ad+' '+nokta }); })
+        .then(function(){ tost('NAS\'a gönderilemedi, telefonda bekletiliyor: '+e.message,'uyar'); bekleyenRozet(); });
+    }).then(function(){ if(GORUNUM.v==='sonuc') kayitDurumYaz(); });
+  }).catch(function(e){ tost('Ölçüm hatası: '+e.message,'hata'); })
+  .then(function(){ BLE.olcuyor=false; olcumAlaniYenile(); });
+}
+
+// ═══════════════ SONUÇ EKRANI ═══════════════
+GORUNUMLER.sonuc=function(p){
+  if(p.test){
+    var g=makeTestSignal(p.test, TEST_CTX);
+    SONUC={ raw:gRaw(g), fs:FS_DEFAULT, ctx:TEST_CTX, test:TEST_SCENARIOS[p.test].label, nokta:'Ön', tag:{ ad:'TEST SİNYALİ' } };
+    SONUC.r=analyzeMeasurement(rawG(SONUC.raw), TEST_CTX); SONUC.oz=ozetCikar(SONUC.r); SONUC.kalite=[];
+    return sonucCiz(p);
+  }
+  if(p.yeni){ if(!SONUC){ history.back(); return; } return sonucCiz(p); }
+  if(SONUC && SONUC.rec && SONUC.rec.id===p.id) return sonucCiz(p);
+  // Kayıtlı ölçüm: ham veriyi indirip aynı çekirdekle yeniden analiz et
+  var rec;
+  api('GET','/api/collections/'+KOLEKSIYON+'/records/'+p.id+'?expand=tag').then(function(r){ rec=r; return api('POST','/api/files/token'); })
+  .then(function(ft){ return fetch(pbUrl()+'/api/files/'+rec.collectionId+'/'+rec.id+'/'+encodeURIComponent(rec.ham)+'?token='+encodeURIComponent(ft.token)); })
+  .then(function(r){ if(!r.ok) throw new Error('Ham veri alınamadı (HTTP '+r.status+')'); return r.json(); })
+  .then(function(h){
+    var t=(rec.expand&&rec.expand.tag)||{ ad:rec.tag_ad };
+    var raw={ X:b64i16(h.raw.X), Y:b64i16(h.raw.Y), Z:b64i16(h.raw.Z) };
+    var ctx={ fs:rec.fs||h.fs, rpm:rec.devir, poles:rec.kutup||4, feHz:rec.surucu_hz||0, kw:Number(t.kw)||0, foundation:rec.temel==='Esnek'?'esnek':'rijit',
+      bearing:BEARINGS[rec.rulman]?rec.rulman:'', carrierHz:2000, axialAxis:rec.eksenel||EKSENEL };
+    return tumu(KOLEKSIYON,'tag='+q(rec.tag)+' && nokta='+q(rec.nokta)+' && tarih<'+q(rec.tarih),'-tarih','id,tarih,sonuc,v_max').catch(function(){ return []; }).then(function(once){
+      SONUC={ rec:rec, raw:raw, fs:ctx.fs, ctx:ctx, tag:t, unite:rec.unite_ad, nokta:rec.nokta, onceki:once[0]||null, kalite:qualityCheck(raw), kayit:'tamam' };
+      SONUC.r=analyzeMeasurement(rawG(raw), ctx); SONUC.oz=ozetCikar(SONUC.r);
+      if(GORUNUM.v==='sonuc'&&GORUNUM.p.id===p.id) sonucCiz(p);
+    });
+  }).catch(function(e){ hataGoster(e); yaz('<div class="kart bos">Ölçüm açılamadı.<br>'+esc(e.message)+'</div>'); });
+};
+function kayitDurumYaz(){
+  var e=$('kayitDurum'); if(!e||!SONUC) return;
+  e.innerHTML = SONUC.test ? 'Test sinyali — kaydedilmez' : SONUC.kayit==='tamam' ? '✓ Ölçüm ham veriyle NAS\'a kaydedildi' : SONUC.kayit==='bekliyor' ? '○ Telefonda bekliyor, bağlantı gelince gönderilecek' : 'Kaydediliyor…';
+}
+function degisimSatiri(){
+  var o=SONUC.onceki; if(!o||!o.sonuc||!o.sonuc.axes) return '';
+  var a=SONUC.oz, b=o.sonuc, yuz=function(y,e){ return e>0.05 ? Math.round((y-e)/e*100) : null; };
+  var parca=[], top=yuz(a.v_max, b.v_max);
+  if(top!=null) parca.push(['toplam hız', top]);
+  var r1=function(s){ return Math.max.apply(null, ['X','Y','Z'].filter(function(x){ return x!==EKSENEL && s.axes[x]; }).map(function(x){ return (s.axes[x].h||[0])[0]||0; })); };
+  var h1=yuz(r1(a), r1(b)); if(h1!=null) parca.push(['1×', h1]);
+  if(!parca.length) return '';
+  var kotu=parca.some(function(x){ return x[1]>=25; });
+  return '<div class="degisim'+(kotu?' kotu':'')+'">Önceki ölçüme göre ('+esc(kisaTarih(o.tarih))+'): '+parca.map(function(x){ return esc(x[0])+' <b>'+(x[1]>0?'+':'')+x[1]+' %'+(x[1]>=25?' ▲':x[1]<=-25?' ▼':'')+'</b>'; }).join(' · ')+'</div>';
+}
+function sonucCiz(p){
+  var S=SONUC, r=S.r, sekme=p.sekme||'ozet';
+  baslik(S.tag.ad+(S.test?'':' · '+S.nokta));
+  var h='<div class="sekmeler">'+[['ozet','Özet'],['grafik','Grafik'],['rulman','Rulman']].map(function(s){ return '<button class="'+(s[0]===sekme?'aktif':'')+'" onclick="pDegis(\'sekme\',\''+s[0]+'\')">'+s[1]+'</button>'; }).join('')+'</div>';
+  if(sekme==='ozet') h+=ozetSekme(); else if(sekme==='grafik') h+=grafikSekme(p); else h+=rulmanSekme(p);
+  h+='<div class="ipucu" id="kayitDurum" style="text-align:center;margin-top:6px"></div>';
+  if(S.rec && !S.test) h+='<button class="btn btn-d btn-t" style="margin-top:12px" onclick="silOnay(\'Bu ölçüm kaydı\',\'olcumSil()\')">Ölçümü sil</button>';
+  yaz(h); kayitDurumYaz();
+  if(sekme==='grafik') grafikleriCiz(p);
+  if(sekme==='rulman') zarfCiz(p);
+}
+function olcumSil(){
+  api('DELETE','/api/collections/'+KOLEKSIYON+'/records/'+SONUC.rec.id).then(function(){ tost('Silindi','iyi'); modalKapat(); SONUC=null; history.back(); }).catch(hataGoster);
+}
+function ozetSekme(){
+  var S=SONUC, r=S.r, tarih=S.rec?S.rec.tarih:pbYaz(new Date());
+  var h='<div class="karar '+karar2sinif(r.verdict)+'"><div class="kb"><b>'+KARAR_YAZI[r.verdict]+'</b><span>'+esc(S.test?'Test: '+S.test:tarihSaatYaz(tarih))+'</span></div>'+
+    '<div class="km">'+esc(KARAR_MESAJ[r.verdict]||'')+'</div><div class="kd">1× '+sayiYaz(r.f1,2)+' Hz ('+sayiYaz(r.f1*60,0)+' rpm'+(r.f1Measured?', ölçümden':', girilen')+')'+(r.iso?' · '+esc(r.iso.name):'')+'</div></div>';
+  if(S.kalite&&S.kalite.length) h+='<div class="uyari">'+S.kalite.map(esc).join('<br>')+'</div>';
+  h+=degisimSatiri();
+  h+='<div class="kart tablo-kap"><table class="olc-tablo"><tr><th>Eksen</th><th>mm/s</th><th>ISO</th><th>YF g*</th><th>Crest</th><th>Kurt.</th></tr>'+
+    Object.keys(r.axes).map(function(a){ var x=r.axes[a];
+      return '<tr><td>'+a+' <span class="ipucu">'+(a===r.axial?'eksenel':'radyal')+'</span></td><td><b>'+sayiYaz(x.vOverall,2)+'</b></td><td>'+(x.zone?'<span class="zon z'+x.zone+'">'+x.zone+'</span>':'—')+'</td><td>'+sayiYaz(x.hfRms,3)+'</td><td>'+sayiYaz(x.crest,1)+'</td><td>'+sayiYaz(x.kurt,1)+'</td></tr>'; }).join('')+
+    '</table><p class="ipucu">* YF g: '+sayiYaz(r.envLo,0)+'–'+sayiYaz(r.envHi,0)+' Hz. 1 kHz üstünde sensör düz değil; mutlak değil, trend için.</p></div>';
+  var sira=['alarm','uyari','dikkat','bilgi'], l=r.findings.slice().sort(function(a,b){ return sira.indexOf(a.level)-sira.indexOf(b.level); });
+  h+='<div class="kh" style="margin:4px 2px 8px">Bulgular</div>'+(l.length?l.map(function(f){
+    return '<div class="bulgu '+karar2sinif(f.level)+'"><div class="bu"><b>'+esc(f.title)+'</b><span class="rozet '+karar2sinif(f.level)+'">'+KARAR_YAZI[f.level]+'</span></div>'+
+      '<div class="bd">'+esc(f.detail)+'</div><div class="bx"><b>Ne anlama gelir:</b> '+esc(f.meaning)+'</div><div class="bx"><b>Ne yapılmalı:</b> '+esc(f.action)+'</div></div>'; }).join('')
+    : '<div class="kart bos" style="color:var(--green)">Belirgin arıza belirtisi bulunmadı.</div>');
+  if(r.notes.length) h+='<p class="ipucu">'+r.notes.map(function(n){ return '• '+esc(n); }).join('<br>')+'</p>';
+  return h;
+}
+
+// ─── Grafikler (kütüphanesiz canvas) ───
+function grafikSekme(p){
+  var eks=p.eks||'X', tur=p.tur||'hiz', ar=p.ar||(tur==='hiz'?'500':tur==='zarf'?'500':'0');
+  var dug=function(k, v, lbl, akt){ return '<button class="'+(akt?'aktif':'')+'" onclick="pDegis(\''+k+'\',\''+v+'\')">'+lbl+'</button>'; };
+  var araliklar = tur==='ivme' ? [['500','0–500'],['1500','0–1500'],['0','Tümü']] : tur==='zarf' ? [['200','0–200'],['500','0–500']] : [['200','0–200'],['500','0–500'],['1000','0–1000']];
+  return '<div class="iki"><div class="secici kucuk">'+['X','Y','Z'].map(function(a){ return dug('eks',a,a,a===eks); }).join('')+'</div>'+
+    '<div class="secici kucuk">'+[['hiz','Hız'],['ivme','İvme'],['zarf','Zarf']].map(function(x){ return dug('tur',x[0],x[1],x[0]===tur); }).join('')+'</div></div>'+
+    '<div class="kart"><div class="kh-satir"><span class="kh">'+(tur==='hiz'?'Hız spektrumu · mm/s':tur==='ivme'?'İvme spektrumu · g':'Zarf spektrumu · g')+' · '+eks+'</span></div>'+
+    '<canvas id="cv" class="spektrum" role="img" aria-label="Spektrum grafiği"></canvas><div class="okuma" id="okuma">Bir tepeye dokunun</div>'+
+    '<div class="secici kucuk" style="margin-top:8px">'+araliklar.map(function(x){ return dug('ar',x[0],x[1]+' Hz',x[0]===ar); }).join('')+'</div></div>'+
+    '<p class="ipucu">'+(tur==='hiz'?'Yeşil çizgiler devir harmonikleri (1×, 2×, 3×…), mor çizgi 2×fe (elektriksel). 1× baskınsa dengesizlik, eksenel (X) 1×/2× yüksekse kaçıklık, harmonik dizisi gevşeklik demektir.'
+      :tur==='ivme'?'Gölgeli alan zarf/YF bandı. Kırmızı çizgi VFD taşıyıcısı; titreşim değildir.':'Tepeler rulman çizgileriyle (BPFO dış, BPFI iç bilezik, BSF bilye, FTF kafes) örtüşüyorsa o elemanda hasar vardır.')+'</p>';
+}
+function grafikleriCiz(p){
+  var S=SONUC, r=S.r, eks=p.eks||'X', tur=p.tur||'hiz', a=r.axes[eks]; if(!a) return;
+  var ar=Number(p.ar||(tur==='ivme'?0:500))||r.fs/2, mk=[];
+  if(tur==='hiz'){ if(r.f1>0) for(var n=1;n<=10;n++) mk.push({ f:n*r.f1, l:n+'×', c:n===1?'#00e676':'#2f8f62' }); if(r.fe) mk.push({ f:2*r.fe, l:'2fe', c:'#c79bff' }); }
+  else if(tur==='ivme'){ if(S.ctx.carrierHz) mk.push({ f:S.ctx.carrierHz, l:'VFD', c:'#ff3344' }); }
+  else mk=rulmanIsaretleri(r);
+  spektrumCiz($('cv'), $('okuma'), { sp: tur==='hiz'?a.vs:tur==='ivme'?a.sp:a.es, fMax:ar, unit:tur==='hiz'?'mm/s':'g', dec:tur==='hiz'?2:4, mk:mk, f1:r.f1, band:tur==='ivme'?[r.envLo,r.envHi]:null });
+}
+function rulmanIsaretleri(r){
+  var mk=[]; if(r.f1>0) mk.push({ f:r.f1, l:'1×', c:'#00e676' });
+  if(r.bf){ var col={ BPFO:'#ffb800', BPFI:'#ff3344', BSF:'#00d4ff', FTF:'#c79bff' };
+    ['BPFO','BPFI','BSF','FTF'].forEach(function(k){ for(var h=1;h<=3;h++) mk.push({ f:h*r.bf[k], l:h>1?'':(k==='BSF'?'2BSF':k), c:col[k], kesik:h>1 }); }); }
+  return mk;
+}
+function spektrumCiz(cv, out, o){
+  var dpr=window.devicePixelRatio||1, W=cv.clientWidth, H=cv.clientHeight; cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  var g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  var L=44, R=8, T=16, B=22, pw=W-L-R, ph=H-T-B, sp=o.sp, df=sp.df, k0=1, k1=Math.min(sp.amp.length-1, Math.ceil(o.fMax/df)), ym=0;
+  for(var k=k0;k<=k1;k++) if(sp.amp[k]>ym) ym=sp.amp[k]; ym=ym*1.12||1;
+  var X=function(f){ return L+f/o.fMax*pw; }, Y=function(v){ return T+ph-v/ym*ph; };
+  g.font='10px ui-monospace,monospace'; g.fillStyle='#7a96b8'; g.strokeStyle='#1b2638'; g.lineWidth=1;
+  for(var i=0;i<=4;i++){ var v=ym*i/4, y=Y(v); g.beginPath(); g.moveTo(L,y); g.lineTo(W-R,y); g.stroke(); g.fillText(v.toFixed(v<0.01?4:v<1?3:1),2,y+3); }
+  var st=adim(o.fMax/6); for(var f=0;f<=o.fMax;f+=st){ var x=X(f); g.beginPath(); g.moveTo(x,T); g.lineTo(x,T+ph); g.stroke(); g.fillText(String(f),x-8,H-6); }
+  if(o.band){ g.fillStyle='rgba(0,230,118,.07)'; var a=X(o.band[0]), b=X(Math.min(o.fMax,o.band[1])); if(b>a) g.fillRect(a,T,b-a,ph); }
+  var son=[-1e9,-1e9,-1e9];
+  o.mk.slice().sort(function(a,b){ return a.f-b.f; }).forEach(function(m){
+    if(m.f<0||m.f>o.fMax) return; var x=X(m.f);
+    g.strokeStyle=m.c; g.globalAlpha=.55; g.setLineDash(m.kesik?[3,3]:[]); g.beginPath(); g.moveTo(x,T); g.lineTo(x,T+ph); g.stroke(); g.setLineDash([]); g.globalAlpha=1;
+    if(!m.l) return; var w=g.measureText(m.l).width+4, sat=son.findIndex(function(s){ return x>=s; }); if(sat>=0){ g.fillStyle=m.c; g.fillText(m.l,x+2,T+9+sat*11); son[sat]=x+w; }
+  });
+  g.strokeStyle='#00d4ff'; g.lineWidth=1.3; g.beginPath(); var px=-1, cm=0, bas=false;
+  for(var kk=k0;kk<=k1;kk++){ var xx=Math.round(X(kk*df)); if(xx!==px&&px>=0){ var yy=Y(cm); if(bas) g.lineTo(px,yy); else { g.moveTo(px,yy); bas=true; } cm=0; } px=xx; cm=Math.max(cm,sp.amp[kk]); }
+  if(px>=0) g.lineTo(px,Y(cm)); g.stroke();
+  cv.onclick=function(e){
+    var rc=cv.getBoundingClientRect(), f=(e.clientX-rc.left-L)/pw*o.fMax; if(f<0) return;
+    var ln=lineAt(sp, f, Math.max(2*df, o.fMax/pw*8)); if(!ln) return;
+    spektrumCiz(cv, out, o); var x=X(ln.f), c=cv.getContext('2d'); c.strokeStyle='#fff'; c.globalAlpha=.8; c.beginPath(); c.moveTo(x,T); c.lineTo(x,T+ph); c.stroke(); c.globalAlpha=1;
+    out.textContent=sayiYaz(ln.f,1)+' Hz · '+sayiYaz(ln.rms,o.dec)+' '+o.unit+(o.f1>0?' · '+sayiYaz(ln.f/o.f1,2)+'×':'')+' · taban ×'+(ln.ratio>99?'99+':sayiYaz(ln.ratio,1));
+  };
+  cv.setAttribute('aria-label', 'Spektrum, 0–'+Math.round(o.fMax)+' Hz, en büyük değer '+sayiYaz(ym/1.12,o.dec)+' '+o.unit);
+}
+function adim(x){ var p=Math.pow(10,Math.floor(Math.log10(x))), m=x/p; return (m<1.5?1:m<3.5?2:m<7.5?5:10)*p; }
+
+// ─── Rulman sekmesi ───
+function rulmanSekme(p){
+  var S=SONUC, r=S.r, kod=S.ctx.bearing;
+  if(!kod) return '<div class="kart bos">'+esc(S.nokta)+' rulman kodu girilmemiş ya da kütüphanede yok. Rulman kodu Bakım Takip\'te motor bilgisinden girilir.</div>';
+  var ad={ BPFO:['BPFO','dış bilezik'], BPFI:['BPFI','iç bilezik'], BSF:['2×BSF','bilye'], FTF:['FTF','kafes'] };
+  var h='<div class="kart rulman-bas"><div><div class="fl">'+esc(S.nokta.toUpperCase())+' RULMAN</div><b class="buyuk-yazi">'+esc(kod)+'</b></div><div style="text-align:right"><div class="fl">DEVİR · 1×</div><b>'+sayiYaz(r.f1*60,0)+' rpm · '+sayiYaz(r.f1,1)+' Hz</b></div></div>';
+  h+='<div class="kart tablo-kap"><table class="olc-tablo"><tr><th>Frekans</th><th>Hz</th><th>Durum</th></tr>'+['BPFO','BPFI','BSF','FTF'].map(function(k){
+    var f=r.findings.filter(function(x){ return x.key==='bearing_'+k; })[0];
+    return '<tr><td><b>'+ad[k][0]+'</b><br><span class="ipucu">'+ad[k][1]+'</span></td><td>'+sayiYaz(r.bf[k],1)+'</td><td>'+(f?'<b style="color:var(--red)">GÖRÜLDÜ</b><br><span class="ipucu">'+esc(f.axis)+' ekseni</span>':'<span class="ipucu">yok</span>')+'</td></tr>'; }).join('')+'</table></div>';
+  var eks=p.eks||'X';
+  h+='<div class="kart"><div class="kh-satir"><span class="kh">Zarf spektrumu · '+eks+'</span><div class="secici kucuk" style="width:132px;margin:0">'+['X','Y','Z'].map(function(a){ return '<button class="'+(a===eks?'aktif':'')+'" onclick="pDegis(\'eks\',\''+a+'\')">'+a+'</button>'; }).join('')+'</div></div>'+
+    '<canvas id="cvZ" class="spektrum" role="img" aria-label="Zarf spektrumu"></canvas><div class="okuma" id="okumaZ">Bir tepeye dokunun</div></div>';
+  var bl=r.findings.filter(function(x){ return /^bearing_/.test(x.key); });
+  h+=bl.length?bl.map(function(f){ return '<div class="bulgu '+karar2sinif(f.level)+'"><div class="bu"><b>'+esc(f.title)+'</b><span class="rozet '+karar2sinif(f.level)+'">'+KARAR_YAZI[f.level]+'</span></div><div class="bd">'+esc(f.detail)+'</div><div class="bx"><b>Ne yapılmalı:</b> '+esc(f.action)+'</div></div>'; }).join('')
+    : '<div class="kart bos" style="color:var(--green)">Rulman arıza frekanslarında belirgin tepe yok.</div>';
+  return h;
+}
+function zarfCiz(p){ var r=SONUC.r, a=r.axes[p.eks||'X']; if(!a||!r.bf) return; spektrumCiz($('cvZ'), $('okumaZ'), { sp:a.es, fMax:Math.min(500, Math.max(200, 3.3*r.bf.BPFI)), unit:'g', dec:4, mk:rulmanIsaretleri(r), f1:r.f1 }); }
+
+// ═══════════════ BAŞLANGIÇ ═══════════════
+function hedefVeyaAna(){
+  var u=new URLSearchParams(location.search), tag=u.get('tag');
+  git('uniteListe',{},false,true);
+  if(tag && /^[a-z0-9]{15}$/.test(tag)) git('tagDetay',{ id:tag });
+}
+window.addEventListener('resize', function(){ clearTimeout(window._rz); window._rz=setTimeout(function(){ if(GORUNUM.v==='sonuc'){ if((GORUNUM.p.sekme)==='grafik') grafikleriCiz(GORUNUM.p); if(GORUNUM.p.sekme==='rulman') zarfCiz(GORUNUM.p); } },150); });
+window.addEventListener('error', function(e){ tost('Hata: '+e.message,'hata'); });
+bekleyenRozet();
+if(token()) hedefVeyaAna(); else git('giris',{},false,true);
+
+</script>
+</body>
+</html>
