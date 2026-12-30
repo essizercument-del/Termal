@@ -61,6 +61,13 @@
   .yt .btn{display:block;width:100%;text-align:center;border:0;cursor:pointer;margin-top:10px;font:inherit;font-weight:600}
   .ytnot{color:var(--muted);font-size:12px;margin-top:6px}
   .ytb{display:flex;gap:12px;align-items:center;margin-top:8px}.ytb .btn{flex:1;margin:0}.ytb a:last-child{color:var(--muted);font-size:13px}
+  .prac{display:flex;align-items:center;gap:14px;width:100%;text-align:left;border:0;border-radius:12px;background:var(--bad);color:#fff;padding:16px;margin-bottom:12px;font:inherit;cursor:pointer}
+  .prac svg{width:36px;height:36px;flex:none}.prac b{display:block;font-size:19px;line-height:1.25}
+  .prgeri{background:none;border:0;color:var(--brand);font:inherit;font-weight:600;min-height:44px;padding:22px 4px 10px;cursor:pointer}
+  .pr h2{font-size:18px;color:var(--ink);text-transform:none;letter-spacing:0}
+  .pr ul{margin:0;padding-left:20px}.pr li+li{margin-top:6px}
+  .prfoto{display:block;margin-bottom:12px}.prfoto img{display:block;width:100%;border-radius:12px;background:var(--chip)}
+  .prnot{color:var(--muted);font-size:13px;margin:4px 0 12px}
 </style>
 </head>
 <body>
@@ -176,6 +183,39 @@
         return '<a href="' + u + '" target="_blank" rel="noopener"><img loading="lazy" alt="Motor etiketi" src="' + u + '?thumb=480x0"></a>';
       }).join("") + "</div>" : "") + "</section>";
   }
+  // Bakim proseduru: metin butun motorlarda ortak, gorsel motora ozel (Bakim Takip'ten eklenir)
+  var PROSEDUR = [
+    ["Başlamadan önce", ["Operatöre haber ver, motoru durdur.", "Yetkili elektrikçi enerjiyi keser. Şalteri kilitle ve etiketle.",
+      "Sürücünün deşarj süresini bekle. Elektrikçi gerilim olmadığını ölçerek doğrular.", "Motorun ve fanın tamamen durduğunu gör, dönmeye karşı sabitle."]],
+    ["Mekanik bakım", ["Gövdeyi, soğutma kanatlarını ve fan kapağını temizle.", "Bağlantı ve ayak cıvatalarını kontrol et, gevşek olanı sık.",
+      "Mili elle çevir: sürtme, boşluk ve rulman sesi var mı bak.", "Kaplin ya da kayış-kasnakta aşınma ve ayar kontrolü yap."]],
+    ["Elektrik bakımı", ["Klemens kutusunu aç: nem, toz, yanık izi var mı bak.", "Klemens ve topraklama bağlantılarını kontrol et, gevşek olanı sık.",
+      "Kablo ve rakorlarda hasar kontrolü yap.", "Motor kablosunu sürücüden ayır, sonra sargı direncini ve izolasyonu ölç."]],
+    ["Bakım bitince", ["Kapakları ve muhafazaları tak, takımları topla.", "Herkes kendi kilidini çıkarır, yetkili elektrikçi enerjiyi verir.",
+      "Motoru çalıştır: dönüş yönü, ses, titreşim, akım ve sıcaklığı kontrol et.", "Yapılan işi Bakım Takip'e kaydet."]]
+  ];
+  function prosedurHtml(r) {
+    var f = r.prosedur_gorsel, u = f ? "/api/files/" + encodeURIComponent(r.collectionId) + "/" + encodeURIComponent(r.id) + "/" + encodeURIComponent(f) : "";
+    return '<button type="button" class="prgeri" id="prGeri">&#8249; Motor kartına dön</button>' +
+      (u ? '<a class="prfoto" href="' + u + '" target="_blank" rel="noopener"><img alt="Bakım prosedürü görseli" src="' + u + '"></a>' : "") +
+      PROSEDUR.map(function (b) { return '<section class="card pr"><h2>' + esc(b[0]) + "</h2><ul>" + b[1].map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul></section>"; }).join("") +
+      '<p class="prnot">Deneme metnidir, onaylanmadan sahada kullanılmaz.</p>';
+  }
+  // Kart <-> prosedur gecisi adres sonundaki #prosedur ile; telefonun geri tusu da karta dondurur
+  function prosedurKur(tag, uniteAd) {
+    var kart = document.getElementById("kartIc"), pr = document.getElementById("prIc"), kayma = 0;
+    function goster() {
+      var e = location.hash === "#prosedur";
+      if (e) kayma = window.scrollY;
+      kart.hidden = e; pr.hidden = !e; document.getElementById("ytAlan").hidden = e;
+      document.getElementById("hTag").textContent = e ? "Bakım prosedürü" : tag.ad;
+      document.getElementById("hUnite").textContent = e ? tag.ad : (uniteAd || "Termal Takip");
+      window.scrollTo(0, e ? 0 : kayma);
+    }
+    document.getElementById("prAc").onclick = function () { location.hash = "prosedur"; };
+    document.getElementById("prGeri").onclick = function () { location.hash = ""; };
+    window.addEventListener("hashchange", goster); goster();
+  }
   function ciz(tag, olc, md, mb) {
     var zt = function (v) { var d = tarih(v); return d ? d.getTime() : 0; };
     olc.sort(function (a, b) { return zt(b.olcum_tarihi) - zt(a.olcum_tarihi); });
@@ -187,6 +227,8 @@
     var sari = tag.sari_limit || 75, kirmizi = tag.kirmizi_limit || 80;
     var html = "", son = olc[0];
 
+    html += '<button type="button" class="prac" id="prAc"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><path d="M12 18v-6a8 8 0 0 1 16 0v6"/><rect x="7" y="18" width="26" height="18" rx="3" fill="currentColor"/></svg>' +
+      "<span><b>Bakım prosedürü</b>Mekanik ve elektrik bakımı</span></button>";
     html += beslemeHtml(tag);
     html += motorHtml(tag);
 
@@ -261,7 +303,8 @@
     }).join("") + "</tbody></table>" + (olc.length > 50 ? '<div class="bos" style="padding:10px">Son 50 ölçüm gösteriliyor.</div>' : "");
     html += "</section>";
 
-    main.innerHTML = html;
+    main.innerHTML = '<div id="kartIc">' + html + '</div><div id="prIc" hidden>' + prosedurHtml(tag) + "</div>";
+    prosedurKur(tag, uniteAd);
   }
 
   function grafik(g, sari, kirmizi, deg, onceki) {
