@@ -197,6 +197,34 @@ function motorBilgiKaydet(){
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
 
+// QR kartindaki "Bakım prosedürü" sayfasinin tek gorseli (metin termal-tag.html icinde, butun motorlarda ortak)
+function prosedurBolumu(t){
+  var f=t.prosedur_gorsel, ac=t.qr_token?'<a class="ipucu" style="display:block;margin-top:8px" target="_blank" rel="noopener" href="'+pbUrl()+'/termal-tag.html?k='+t.id+'&t='+encodeURIComponent(t.qr_token)+'&kart=1#prosedur">Prosedürü aç &#8599;</a>':'';
+  if(!('prosedur_gorsel' in t)) return '<div class="kart"><div class="kh">Bakım prosedürü</div><span class="ipucu">Görsel ekleyebilmek için bir kez <b>&#9881; Ayarlar → Kurulum</b>\'u tekrar çalıştır.</span>'+ac+'</div>';
+  return '<div class="kart"><div class="kh" style="display:flex;justify-content:space-between;align-items:center">Bakım prosedürü'+
+    '<button class="btn btn-g btn-k" onclick="prosedurForm()">'+(f?'Görseli değiştir':'Görsel ekle')+'</button></div>'+
+    (f?'<div class="dosyalar"><a href="'+dosyaUrl(t,f)+'" target="_blank" rel="noopener"><img loading="lazy" alt="Prosedür görseli" src="'+dosyaUrl(t,f,true)+'"></a></div>'
+      :'<span class="ipucu">QR okutan kişi prosedürün üstünde bu görseli görür.</span>')+ac+'</div>';
+}
+function prosedurForm(){
+  var t=TAG.t;
+  modalAc('<div class="mb">Prosedür görseli · '+esc(t.ad)+'</div><div class="fg"><label class="fl" for="fProsedur">Görsel (tek)</label>'+
+    '<input type="file" id="fProsedur" class="fi" accept="image/jpeg,image/png,image/webp"><div class="ipucu">'+(t.prosedur_gorsel?'Yeni görsel eskisinin yerine geçer. ':'')+'QR okutan herkes görür.</div></div>'+
+    kaydetBtn('prosedurKaydet()')+(t.prosedur_gorsel?'<div class="m-islem"><button class="btn btn-d" onclick="prosedurYaz(\'\')">Görseli kaldır</button></div>':''));
+}
+function prosedurKaydet(){
+  var f=$('fProsedur').files[0];
+  if(!f){ tost('Önce görsel seç','uyar'); return; }
+  kaydediliyor(true); resimKucult(f).then(prosedurYaz);
+}
+function prosedurYaz(f){
+  var t=TAG.t;
+  kaydediliyor(true);
+  kayitYaz('tagler', t.id, { prosedur_gorsel:f }, null, [], t.ad+' · prosedür görseli')
+    .then(function(x){ kayitSonucu(x); ciz(GORUNUM); })
+    .catch(function(e){ kaydediliyor(false); hataGoster(e); });
+}
+
 // Cihazin elektrigi nereden aldigi (QR kartinda herkes gorur)
 var BESLEME_ALANLARI = [
   { k:'besleme_pano', ad:'Pano', ornek:'örn. MCC-2' },
@@ -721,6 +749,7 @@ function kurulumYap(){
     // Motor bilgisi + etiket (plaka) fotograflari (QR kartinda gorunur). kw / rulman alanlari tabloda zaten var.
     var M=MOTOR_ALANLARI.filter(function(x){ return !x.hazir; }).map(function(x){ return { name:x.k, type:'text', max:200 }; });
     M.push({ name:'motor_etiket', type:'file', maxSelect:6, maxSize:15728640, mimeTypes:['image/jpeg','image/png','image/webp','image/heic'], thumbs:['480x0'] });
+    M.push({ name:'prosedur_gorsel', type:'file', maxSelect:1, maxSize:15728640, mimeTypes:['image/jpeg','image/png','image/webp'], thumbs:['480x0'] });
     return alanEkle('tagler', M);
   }).then(function(){
     // Ekipman (kompresor/chiller) etiket (plaka) fotograflari
@@ -1227,6 +1256,7 @@ GORUNUMLER.tagDetay=function(p){
       (sonYag?'<dt>Son yağlama</dt><dd>'+esc(tarihYaz(sonYag.tarih))+(dolu(sonYag.miktar_gr)?' · '+sayiYaz(sonYag.miktar_gr)+' gr':'')+'</dd>':'')+
       (sonraki?'<dt>Planlı iş</dt><dd style="color:'+(gunFark(sonraki)<0?'var(--red)':gunFark(sonraki)<=14?'var(--yellow)':'var(--text)')+'">'+esc(tarihYaz(sonraki))+'</dd>':'')+'</dl></div>';
     h+=motorBilgiBolumu(t);
+    h+=prosedurBolumu(t);
     h+=beslemeBolumu(t,'tagler');
     var kapali=KURULUM_TAMAM===false?' disabled':'';
     h+='<a class="btn btn-g btn-t" style="margin-bottom:8px;text-decoration:none;color:var(--accent);border-color:var(--accent)" href="'+TERMAL_URL+'?unite='+encodeURIComponent(p.unite)+'&tag='+encodeURIComponent(t.ad)+'">&#127777;&#xFE0E; Sıcaklık ölçümü gir (Termal Takip)</a>';
