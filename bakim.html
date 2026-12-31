@@ -197,14 +197,66 @@ function motorBilgiKaydet(){
     .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
 
-// QR kartindaki "Bakım prosedürü" sayfasinin tek gorseli (metin termal-tag.html icinde, butun motorlarda ortak)
+// QR kartindaki "Bakım prosedürü" sayfasinin tek gorseli ve yazisi
 function prosedurBolumu(t){
   var f=t.prosedur_gorsel, ac=t.qr_token?'<a class="ipucu" style="display:block;margin-top:8px" target="_blank" rel="noopener" href="'+pbUrl()+'/termal-tag.html?k='+t.id+'&t='+encodeURIComponent(t.qr_token)+'&kart=1#prosedur">Prosedürü aç &#8599;</a>':'';
   if(!('prosedur_gorsel' in t)) return '<div class="kart"><div class="kh">Bakım prosedürü</div><span class="ipucu">Görsel ekleyebilmek için bir kez <b>&#9881; Ayarlar → Kurulum</b>\'u tekrar çalıştır.</span>'+ac+'</div>';
   return '<div class="kart"><div class="kh" style="display:flex;justify-content:space-between;align-items:center">Bakım prosedürü'+
     '<button class="btn btn-g btn-k" onclick="prosedurForm()">'+(f?'Görseli değiştir':'Görsel ekle')+'</button></div>'+
     (f?'<div class="dosyalar"><a href="'+dosyaUrl(t,f)+'" target="_blank" rel="noopener"><img loading="lazy" alt="Prosedür görseli" src="'+dosyaUrl(t,f,true)+'"></a></div>'
-      :'<span class="ipucu">QR okutan kişi prosedürün üstünde bu görseli görür.</span>')+ac+'</div>';
+      :'<span class="ipucu">QR okutan kişi prosedürün üstünde bu görseli görür.</span>')+prosedurYaziSatiri(t)+ac+'</div>';
+}
+// Prosedur yazisi: motora ozel yazi varsa o, yoksa ortak yazi gorunur. Bos ise karttaki ilk metin gecerlidir.
+var PROSEDUR_KAYIT='motorprosedur01';
+var PROSEDUR_ILK=[
+  "Başlamadan önce",
+  "- Operatöre haber ver, motoru durdur.",
+  "- Yetkili elektrikçi enerjiyi keser. Şalteri kilitle ve etiketle.",
+  "- Sürücünün deşarj süresini bekle. Elektrikçi gerilim olmadığını ölçerek doğrular.",
+  "- Motorun ve fanın tamamen durduğunu gör, dönmeye karşı sabitle.",
+  "",
+  "Mekanik bakım",
+  "- Gövdeyi, soğutma kanatlarını ve fan kapağını temizle.",
+  "- Bağlantı ve ayak cıvatalarını kontrol et, gevşek olanı sık.",
+  "- Mili elle çevir: sürtme, boşluk ve rulman sesi var mı bak.",
+  "- Kaplin ya da kayış-kasnakta aşınma ve ayar kontrolü yap.",
+  "",
+  "Elektrik bakımı",
+  "- Klemens kutusunu aç: nem, toz, yanık izi var mı bak.",
+  "- Klemens ve topraklama bağlantılarını kontrol et, gevşek olanı sık.",
+  "- Kablo ve rakorlarda hasar kontrolü yap.",
+  "- Motor kablosunu sürücüden ayır, sonra sargı direncini ve izolasyonu ölç.",
+  "",
+  "Bakım bitince",
+  "- Kapakları ve muhafazaları tak, takımları topla.",
+  "- Herkes kendi kilidini çıkarır, yetkili elektrikçi enerjiyi verir.",
+  "- Motoru çalıştır: dönüş yönü, ses, titreşim, akım ve sıcaklığı kontrol et.",
+  "- Yapılan işi Bakım Takip'e kaydet."
+].join("\n");
+function prosedurYaziSatiri(t){
+  if(!TAG||!TAG.prosedur||!('prosedur_metin' in t)) return '<div class="ipucu" style="margin-top:8px">Yazıyı düzenleyebilmek için bir kez <b>&#9881; Ayarlar → Kurulum</b>\'u tekrar çalıştır.</div>';
+  return '<div class="ipucu" style="margin:10px 0 6px">Görünen yazı: <b>'+(t.prosedur_metin?'bu motora özel':'ortak (bütün motorlar)')+'</b></div>'+
+    '<div class="satir-btn"><button class="btn btn-g" onclick="prosedurMetinForm(false)">Ortak yazıyı düzenle</button><button class="btn btn-g" onclick="prosedurMetinForm(true)">'+(t.prosedur_metin?'Özel yazıyı düzenle':'Bu motora özel yaz')+'</button></div>';
+}
+function prosedurMetinForm(ozel){
+  var t=TAG.t, ortak=TAG.prosedur.metin||PROSEDUR_ILK;
+  modalAc('<div class="mb">'+(ozel?'Özel yazı · '+esc(t.ad):'Ortak yazı · bütün motorlar')+'</div>'+
+    '<p class="ipucu" style="margin-bottom:8px">Maddelerin başına <b>-</b> koy. Başında - olmayan satır başlık olur.'+(ozel?'':' Özel yazısı olan motorlar değişmez.')+'</p>'+
+    '<div class="fg"><label class="fl" for="fMetin">Prosedür yazısı</label><textarea class="fi" id="fMetin" maxlength="10000" style="min-height:45vh;line-height:1.5">'+esc(ozel?(t.prosedur_metin||ortak):ortak)+'</textarea></div>'+
+    kaydetBtn('prosedurMetinKaydet('+!!ozel+')')+
+    (ozel?(t.prosedur_metin?'<div class="m-islem"><button class="btn btn-d" onclick="prosedurMetinYaz(true,\'\')">Özel yazıyı kaldır, ortak yazıya dön</button></div>':'')
+      :'<div class="m-islem"><button class="btn btn-g" onclick="$(\'fMetin\').value=PROSEDUR_ILK">İlk metni geri getir</button></div>'));
+}
+function prosedurMetinKaydet(ozel){
+  var m=deger('fMetin'); if(!m){ tost('Yazı boş olamaz','uyar'); return; }
+  prosedurMetinYaz(ozel, m);
+}
+function prosedurMetinYaz(ozel, m){
+  kaydediliyor(true);
+  (ozel ? kayitYaz('tagler', TAG.t.id, { prosedur_metin:m }, null, [], TAG.t.ad+' · prosedür yazısı')
+        : kayitYaz('kart_metinleri', PROSEDUR_KAYIT, { metin:m }, null, [], 'Ortak prosedür yazısı'))
+    .then(function(x){ kayitSonucu(x); ciz(GORUNUM); })
+    .catch(function(e){ kaydediliyor(false); hataGoster(e); });
 }
 function prosedurForm(){
   var t=TAG.t;
@@ -750,7 +802,21 @@ function kurulumYap(){
     var M=MOTOR_ALANLARI.filter(function(x){ return !x.hazir; }).map(function(x){ return { name:x.k, type:'text', max:200 }; });
     M.push({ name:'motor_etiket', type:'file', maxSelect:6, maxSize:15728640, mimeTypes:['image/jpeg','image/png','image/webp','image/heic'], thumbs:['480x0'] });
     M.push({ name:'prosedur_gorsel', type:'file', maxSelect:1, maxSize:15728640, mimeTypes:['image/jpeg','image/png','image/webp'], thumbs:['480x0'] });
+    M.push({ name:'prosedur_metin', type:'text', max:10000 });
     return alanEkle('tagler', M);
+  }).then(function(){
+    // Ortak prosedur yazisi: gecerli bir motor QR'i olan okur, giris yapan duzenler
+    return getir('tagler').then(function(c){
+      var qr=c&&(c.fields||[]).some(function(f){ return f.name==='qr_token'; });
+      var r=AUTH+(qr?' || (@request.headers.x_qr_token != "" && @collection.tagler.qr_token ?= @request.headers.x_qr_token)':'');
+      return koleksiyonAc({ name:'kart_metinleri', type:'base', listRule:null, viewRule:r, createRule:null, updateRule:AUTH, deleteRule:null,
+        fields:[{ name:'metin', type:'text', max:10000 }].concat(autodate) }).then(function(){ return kuralDuzelt('kart_metinleri',{ viewRule:r }); });
+    }).then(function(){
+      return a('GET','/api/collections/kart_metinleri/records/'+PROSEDUR_KAYIT).catch(function(e){
+        if(e.status!==404) throw e;
+        return a('POST','/api/collections/kart_metinleri/records',{ id:PROSEDUR_KAYIT, metin:PROSEDUR_ILK }).then(function(){ yazLog('+ ortak prosedür yazısı eklendi'); });
+      });
+    });
   }).then(function(){
     // Ekipman (kompresor/chiller) etiket (plaka) fotograflari
     return alanEkle('kompresorler', [{ name:'etiket_foto', type:'file', maxSelect:6, maxSize:15728640, mimeTypes:['image/jpeg','image/png','image/webp','image/heic'], thumbs:['480x0'] }]);
@@ -1237,11 +1303,12 @@ GORUNUMLER.tagDetay=function(p){
         .catch(function(e){ if(e.status===404){ KURULUM_TAMAM=false; return []; } throw e; }),
       api('GET','/api/collections/sicaklik_olcumleri/records?perPage=1&skipTotal=1&sort=-olcum_tarihi&filter='+encodeURIComponent('tag='+q(t.id))).then(function(j){ return (j.items||[])[0]; }).catch(function(){ return null; }),
       // Termal Takip'te girilen motor degisimleri (ayni tablo uzerinden QR kartinda da gorunur)
-      tumu('motor_degisim','tag='+q(t.id),'-tarih').catch(function(){ return []; })
-    ]).then(function(r){ return { t:t, kayitlar:r[0], sicaklik:r[1], termalMd:r[2] }; });
+      tumu('motor_degisim','tag='+q(t.id),'-tarih').catch(function(){ return []; }),
+      api('GET','/api/collections/kart_metinleri/records/'+PROSEDUR_KAYIT).catch(function(){ return null; })
+    ]).then(function(r){ return { t:t, kayitlar:r[0], sicaklik:r[1], termalMd:r[2], prosedur:r[3] }; });
   }).then(function(d){
     if(GORUNUM.v!=='tagDetay'||GORUNUM.p.id!==p.id) return;
-    TAG={ t:d.t, unite:p.unite, kayitlar:d.kayitlar, sicaklik:d.sicaklik };
+    TAG={ t:d.t, unite:p.unite, kayitlar:d.kayitlar, sicaklik:d.sicaklik, prosedur:d.prosedur };
     var t=d.t; baslik(t.ad);
     var bilgi=[['Ünite',p.unite],
       ['Son sıcaklık',d.sicaklik?sayiYaz(d.sicaklik.sicaklik)+' °C'+(dolu(d.sicaklik.ortam)?' (ortam '+sayiYaz(d.sicaklik.ortam)+')':'')+' · '+tarihYaz(d.sicaklik.olcum_tarihi):'']].filter(function(x){ return x[1]; });
